@@ -33,7 +33,7 @@ services:
   connext-web:
     container_name: connext-web
     build:
-      context: ./Connext.Web
+      context: ./Connext.Client
       dockerfile: Dockerfile
     networks:
       - connext-net
