@@ -14,16 +14,35 @@ public class SmtpEmailSender : IEmailSender
 
     public async Task SendPasswordResetCodeAsync(string email, string code)
     {
+        await SendEmailAsync(
+            email,
+            "Mã xác minh đặt lại mật khẩu Connext",
+            $"Mã xác minh của bạn là {code}. Mã có hiệu lực trong 10 phút.");
+    }
+
+    public async Task SendInitialPasswordAsync(string email, string phoneNumber, string password)
+    {
+        await SendEmailAsync(
+            email,
+            "Mật khẩu tạm thời cho tài khoản Connext",
+            $"Tài khoản Connext của bạn đã được tạo.\n\n" +
+            $"Số điện thoại đăng nhập: {phoneNumber}\n" +
+            $"Mật khẩu tạm thời: {password}\n\n" +
+            "Vui lòng đăng nhập và đổi mật khẩu ngay trong lần đầu sử dụng.");
+    }
+
+    private async Task SendEmailAsync(string email, string subject, string body)
+    {
         var smtp = _configuration.GetSection("Smtp");
         var host = smtp["Host"];
         var from = smtp["From"];
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from))
-            throw new InvalidOperationException("SMTP Host and From must be configured.");
+            throw new EmailSenderNotConfiguredException("SMTP Host and From must be configured.");
 
         using var message = new MailMessage(from, email)
         {
-            Subject = "Mã xác minh đặt lại mật khẩu Connext",
-            Body = $"Mã xác minh của bạn là {code}. Mã có hiệu lực trong 10 phút.",
+            Subject = subject,
+            Body = body,
             IsBodyHtml = false
         };
         using var client = new SmtpClient(host, smtp.GetValue("Port", 587))

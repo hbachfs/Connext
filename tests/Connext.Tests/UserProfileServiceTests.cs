@@ -41,9 +41,17 @@ public class UserProfileServiceTests
         using var context = CreateContext();
         var user = CreateUser("+84901234567", null);
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword("OldPassword123!");
+        user.MustChangePassword = true;
         context.Users.Add(user);
         await context.SaveChangesAsync();
         var service = new UserProfileService(context);
+
+        Assert.False(await service.ChangePasswordAsync(user.Id, new ChangePasswordRequestDto
+        {
+            CurrentPassword = "OldPassword123!",
+            NewPassword = "weak"
+        }));
+        Assert.True(user.MustChangePassword);
 
         Assert.False(await service.ChangePasswordAsync(user.Id, new ChangePasswordRequestDto
         {
@@ -56,6 +64,7 @@ public class UserProfileServiceTests
             NewPassword = "NewPassword123!"
         }));
         Assert.True(BCrypt.Net.BCrypt.Verify("NewPassword123!", user.PasswordHash));
+        Assert.False(user.MustChangePassword);
     }
 
     private static AppDbContext CreateContext() =>

@@ -38,6 +38,7 @@ public class PasswordResetServiceTests
         var token = await service.VerifyOtpAsync(user.Email!, validCode);
         Assert.NotNull(token);
         Assert.False(await service.ResetPasswordAsync(TamperSignature(token), "NewPassword123!"));
+        Assert.False(await service.ResetPasswordAsync(token, "weak"));
         Assert.True(await service.ResetPasswordAsync(token, "NewPassword123!"));
         Assert.False(await service.ResetPasswordAsync(token, "AnotherPassword123!"));
         Assert.True(BCrypt.Net.BCrypt.Verify("NewPassword123!", user.PasswordHash));
@@ -142,5 +143,8 @@ public class PasswordResetServiceTests
             Code = code;
             return Task.CompletedTask;
         }
+
+        public Task SendInitialPasswordAsync(string email, string phoneNumber, string password) =>
+            Task.CompletedTask;
     }
 }

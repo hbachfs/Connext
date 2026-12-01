@@ -1,5 +1,6 @@
 using Connext.Data;
 using Connext.Shared.DTOs.Auth;
+using Connext.Shared.Validation;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,11 +54,15 @@ public class UserProfileService : IUserProfileService
     public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequestDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (!PasswordPolicy.IsValid(request.NewPassword))
+            return false;
+
         var user = await _context.Users.FindAsync(userId);
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
             return false;
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.MustChangePassword = false;
         await _context.SaveChangesAsync();
         return true;
     }
