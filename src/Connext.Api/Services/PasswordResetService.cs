@@ -4,6 +4,7 @@ using System.Text;
 using Connext.Data;
 using Connext.Data.Entities;
 using Connext.Shared.DTOs.Auth;
+using Connext.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Connext.Api.Services;
@@ -136,7 +137,7 @@ public class PasswordResetService : IPasswordResetService
 
     public async Task<bool> ResetPasswordAsync(string token, string newPassword)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
+        if (!PasswordPolicy.IsValid(newPassword))
             return false;
 
         var principal = _jwtTokenService.ValidatePasswordResetToken(token);

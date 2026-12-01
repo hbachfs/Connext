@@ -428,6 +428,9 @@ namespace Connext.Data.Migrations
                     b.Property<DateTime?>("LastSeen")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

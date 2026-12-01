@@ -29,4 +29,6 @@ public class User
     public bool IsOnline { get; set; } = false;
 
     public DateTime? LastSeen { get; set; }
+
+    public bool MustChangePassword { get; set; }
 }

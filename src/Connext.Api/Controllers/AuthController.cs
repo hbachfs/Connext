@@ -36,6 +36,10 @@ public class AuthController : ControllerBase
             var result = await _authService.RegisterAsync(request);
             return Ok(result);
         }
+        catch (RegistrationEmailDeliveryException exception)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = exception.Message });
+        }
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { message = ex.Message });

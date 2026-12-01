@@ -7,5 +7,6 @@ public class AuthResponseDto
     public string PhoneNumber { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
+    public bool MustChangePassword { get; set; }
 }
 

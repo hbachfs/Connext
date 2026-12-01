@@ -72,3 +72,33 @@ group members:
 option IDs. `myVoteOptionId` is excluded from that group broadcast because it is
 caller-specific; the voter receives it in the HTTP response, and clients can
 refresh it with the GET endpoint.
+
+## Registration, user directory, and password policy (issues #91-#94)
+
+`POST /api/auth/register` requires an email, phone number, and display name; it
+does not accept a user-supplied password. The email and normalized phone number
+must be unique. Connext generates a random password that meets the policy below,
+stores only its hash, and sends the temporary password to the email address.
+Registration does not create an authenticated session; users log in with their
+phone number and the temporary password, then change it on first use.
+
+The response contains `phoneNumber`, `initialPasswordSentByEmail`, and
+`message`. If SMTP is unavailable, registration returns `503` and creates no
+account, except in Development where the password is written to the API log for
+demo use and `initialPasswordSentByEmail` is `false`.
+
+Passwords used for registration, password reset, and password change must be at
+least 8 characters and contain an uppercase letter, a lowercase letter, a digit,
+and a special character.
+
+Newly registered users receive `mustChangePassword: true` in the authentication
+response. Until they change their password, authenticated requests return
+`403 Forbidden` with code `password_change_required`; the only allowed request
+is `PUT /api/users/me/password`. A successful password change clears the flag.
+Existing accounts keep the flag off.
+
+`GET /api/users` requires authentication and returns users other than the
+caller. Query parameters are `page` (default `1`), `pageSize` (default `20`,
+maximum `100`), and optional `search` (matches display names or an exact phone
+number). The response includes `items` (`id`, `displayName`, `avatarUrl`, and
+`isOnline`) plus `page`, `pageSize`, and `totalCount`.

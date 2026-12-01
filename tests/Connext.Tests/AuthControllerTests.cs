@@ -1,6 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using Connext.Api.Controllers;
 using Connext.Api.Services;
 using Connext.Shared.DTOs.Auth;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
@@ -10,10 +12,10 @@ public class AuthControllerTests
 {
     private class MockAuthService : IAuthService
     {
-        public Func<RegisterRequestDto, Task<AuthResponseDto>>? RegisterFunc { get; set; }
+        public Func<RegisterRequestDto, Task<RegisterResponseDto>>? RegisterFunc { get; set; }
         public Func<LoginRequestDto, Task<AuthResponseDto?>>? LoginFunc { get; set; }
 
-        public Task<AuthResponseDto> RegisterAsync(RegisterRequestDto request)
+        public Task<RegisterResponseDto> RegisterAsync(RegisterRequestDto request)
         {
             if (RegisterFunc != null) return RegisterFunc(request);
             throw new NotImplementedException();
@@ -29,24 +31,43 @@ public class AuthControllerTests
     }
 
     [Fact]
+    public void RegisterRequest_RequiresEmail()
+    {
+        var request = new RegisterRequestDto
+        {
+            PhoneNumber = "0901234567",
+            DisplayName = "Test"
+        };
+        var validationResults = new List<ValidationResult>();
+
+        var isValid = Validator.TryValidateObject(
+            request,
+            new ValidationContext(request),
+            validationResults,
+            validateAllProperties: true);
+
+        Assert.False(isValid);
+        Assert.Contains(validationResults, result => result.MemberNames.Contains(nameof(request.Email)));
+    }
+
+    [Fact]
     public async Task Register_Success_ReturnsOkObjectResult()
     {
         // Arrange
         var mockService = new MockAuthService
         {
-            RegisterFunc = req => Task.FromResult(new AuthResponseDto
+            RegisterFunc = req => Task.FromResult(new RegisterResponseDto
             {
-                Token = "fake-jwt-token",
-                UserId = Guid.NewGuid(),
                 PhoneNumber = req.PhoneNumber,
-                DisplayName = req.DisplayName
+                InitialPasswordSentByEmail = true,
+                Message = "Mật khẩu đã được gửi qua email."
             })
         };
         var controller = CreateController(mockService);
         var request = new RegisterRequestDto
         {
             PhoneNumber = "0901234567",
-            Password = "Password123!",
+            Email = "test@example.com",
             DisplayName = "Test"
         };
 
@@ -56,8 +77,9 @@ public class AuthControllerTests
         // Assert
         var okResult = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(200, okResult.StatusCode);
-        var response = Assert.IsType<AuthResponseDto>(okResult.Value);
+        var response = Assert.IsType<RegisterResponseDto>(okResult.Value);
         Assert.Equal("0901234567", response.PhoneNumber);
+        Assert.True(response.InitialPasswordSentByEmail);
     }
 
     [Fact]
@@ -72,7 +94,7 @@ public class AuthControllerTests
         var request = new RegisterRequestDto
         {
             PhoneNumber = "0901234567",
-            Password = "Password123!",
+            Email = "test@example.com",
             DisplayName = "Test"
         };
 
@@ -82,6 +104,29 @@ public class AuthControllerTests
         // Assert
         var badRequestResult = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal(400, badRequestResult.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_EmailDeliveryFailure_ReturnsServiceUnavailable()
+    {
+        var mockService = new MockAuthService
+        {
+            RegisterFunc = _ => throw new RegistrationEmailDeliveryException(
+                "Không thể gửi mật khẩu tạm qua email. Vui lòng thử lại.",
+                new InvalidOperationException("SMTP unavailable"))
+        };
+        var controller = CreateController(mockService);
+
+        var result = await controller.Register(new RegisterRequestDto
+        {
+            PhoneNumber = "0901234567",
+            Email = "test@example.com",
+            DisplayName = "Test"
+        });
+
+        Assert.Equal(
+            StatusCodes.Status503ServiceUnavailable,
+            Assert.IsType<ObjectResult>(result).StatusCode);
     }
 
     [Fact]

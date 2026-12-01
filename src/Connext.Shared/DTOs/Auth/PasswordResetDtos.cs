@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Connext.Shared.Validation;
 
 namespace Connext.Shared.DTOs.Auth;
 
@@ -28,7 +29,7 @@ public class ResetPasswordRequestDto
     public string Token { get; set; } = string.Empty;
 
     [Required]
-    [MinLength(8)]
+    [PasswordPolicy]
     public string NewPassword { get; set; } = string.Empty;
 }
 
@@ -38,7 +39,7 @@ public class ChangePasswordRequestDto
     public string CurrentPassword { get; set; } = string.Empty;
 
     [Required]
-    [MinLength(8)]
+    [PasswordPolicy]
     public string NewPassword { get; set; } = string.Empty;
 }
 
