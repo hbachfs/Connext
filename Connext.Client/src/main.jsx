@@ -1,13 +1,20 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
 
-function App() {
-  return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem', textAlign: 'center' }}>
-      <h1>Connext Client</h1>
-      <p>React SPA phuc vu qua Nginx cung domain voi API.</p>
-    </main>
-  );
-}
+import 'bootstrap/dist/css/bootstrap.min.css';
+import 'bootstrap-icons/font/bootstrap-icons.min.css';
+import '@fortawesome/fontawesome-free/css/all.min.css';
+import 'sonner/dist/styles.css';
+import './styles/style.css';
 
-ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+import './i18n/index.js';
+import App from './App.jsx';
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
+);
