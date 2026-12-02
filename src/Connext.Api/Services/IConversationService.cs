@@ -7,6 +7,11 @@ public interface IConversationService
     Task<List<ConversationSummaryDto>> GetConversationsAsync(Guid userId);
     Task<ConversationSummaryDto> CreateGroupAsync(Guid creatorId, CreateGroupConversationDto request);
     Task<List<MessageResponseDto>> GetMessagesAsync(Guid userId, Guid conversationId, int pageSize);
+    Task<MessagePageDto> GetMessagePageAsync(
+        Guid userId,
+        Guid conversationId,
+        int pageSize,
+        Guid? beforeMessageId);
     Task MarkReadAsync(Guid userId, Guid conversationId);
     Task<bool> IsMemberAsync(Guid userId, Guid conversationId);
     Task<MessageResponseDto> SendMessageAsync(Guid userId, SendMessageDto request);
@@ -22,6 +27,7 @@ public interface IConversationService
     Task<ConversationSummaryDto> CreateDirectAsync(Guid userId, Guid friendId);
     Task AddMemberAsync(Guid userId, Guid conversationId, Guid memberId);
     Task RemoveMemberAsync(Guid userId, Guid conversationId, Guid memberId);
+    Task DeleteGroupAsync(Guid userId, Guid conversationId);
     Task LeaveGroupAsync(Guid userId, Guid conversationId);
     Task RenameGroupAsync(Guid userId, Guid conversationId, string name);
     Task SetGroupAvatarAsync(Guid userId, Guid conversationId, string? avatarUrl);

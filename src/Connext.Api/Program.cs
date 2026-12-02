@@ -83,6 +83,10 @@ if (app.Environment.IsDevelopment())
     try
     {
         dbContext.Database.Migrate();
+        await DevelopmentDataSeeder.SeedAsync(
+            dbContext,
+            scope.ServiceProvider.GetRequiredService<IFileStorage>(),
+            scope.ServiceProvider.GetRequiredService<ILogger<Program>>());
     }
     catch (Exception ex)
     {

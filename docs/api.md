@@ -73,6 +73,30 @@ option IDs. `myVoteOptionId` is excluded from that group broadcast because it is
 caller-specific; the voter receives it in the HTTP response, and clients can
 refresh it with the GET endpoint.
 
+## Conversations: membership, deletion, and message history (issues #95-#97)
+
+Friendship is not required to open a direct chat or add an existing user to a
+group. A block in either direction still prevents both operations. New group
+creation still requires at least three members including the creator.
+
+Only the group creator/owner can add or remove members, or delete the group.
+`DELETE /api/conversations/{conversationId}` removes the group and its messages,
+media metadata, and members, then sends `ConversationRemoved` to every former
+member. Non-owners receive `403 Forbidden`. The existing SignalR removal event
+also removes active connections from the conversation room.
+
+`GET /api/conversations/{conversationId}/messages?pageSize=10` returns
+`{ "items": [...], "hasMore": true, "nextCursor": "<message-guid>" }`.
+`pageSize` is 1–50. The first request returns the newest messages; pass the
+returned cursor as `before` to fetch the next older page:
+`GET /api/conversations/{conversationId}/messages?pageSize=10&before=<message-guid>`.
+Messages in each page are ordered oldest-to-newest for display. The cursor is
+the oldest item in that page; `nextCursor` is null when `hasMore` is false.
+
+In Development, the API idempotently seeds six demo accounts, relationships,
+two conversations with 30 messages each, and a sample image and text file in
+the private MinIO bucket. See the README for account credentials and setup.
+
 ## Registration, user directory, and password policy (issues #91-#94)
 
 `POST /api/auth/register` requires an email, phone number, and display name; it
