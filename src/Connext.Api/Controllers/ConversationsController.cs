@@ -106,6 +106,7 @@ public class ConversationsController : ControllerBase
         public async Task<IActionResult> AddMember(Guid conversationId, [FromBody] AddConversationMemberDto request)
         {
             try { await _conversationService.AddMemberAsync(CurrentUserId, conversationId, request.UserId); return NoContent(); }
+            catch (UnauthorizedAccessException exception) { return StatusCode(StatusCodes.Status403Forbidden, new { message = exception.Message }); }
             catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
         }
 
@@ -113,7 +114,26 @@ public class ConversationsController : ControllerBase
         public async Task<IActionResult> RemoveMember(Guid conversationId, Guid memberId)
         {
             try { await _conversationService.RemoveMemberAsync(CurrentUserId, conversationId, memberId); return NoContent(); }
+            catch (UnauthorizedAccessException exception) { return StatusCode(StatusCodes.Status403Forbidden, new { message = exception.Message }); }
             catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
+        }
+
+        [HttpDelete("{conversationId:guid}")]
+        public async Task<IActionResult> DeleteGroup(Guid conversationId)
+        {
+            try
+            {
+                await _conversationService.DeleteGroupAsync(CurrentUserId, conversationId);
+                return NoContent();
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = exception.Message });
+            }
+            catch (InvalidOperationException exception)
+            {
+                return NotFound(new { message = exception.Message });
+            }
         }
 
         [HttpPost("{conversationId:guid}/leave")]
@@ -187,11 +207,15 @@ public class ConversationsController : ControllerBase
         }
 
     [HttpGet("{conversationId:guid}/messages")]
-    public async Task<IActionResult> GetMessages(Guid conversationId, [FromQuery] int pageSize = 50)
+    public async Task<IActionResult> GetMessages(
+        Guid conversationId,
+        [FromQuery] int pageSize = 50,
+        [FromQuery] Guid? before = null)
     {
         try
         {
-            return Ok(await _conversationService.GetMessagesAsync(CurrentUserId, conversationId, pageSize));
+            return Ok(await _conversationService.GetMessagePageAsync(
+                CurrentUserId, conversationId, pageSize, before));
         }
         catch (ArgumentOutOfRangeException exception)
         {

@@ -126,10 +126,17 @@ services:
       - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=ConnextDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True;
       - Redis__Configuration=redis:6379,password=${REDIS_PASSWORD}
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Hãy đặt JWT_SECRET_KEY trong file .env}
+      - Minio__Endpoint=minio:9000
+      - Minio__AccessKey=${MINIO_ROOT_USER}
+      - Minio__SecretKey=${MINIO_ROOT_PASSWORD}
+      - Minio__Bucket=connext-private
+      - Minio__UseSSL=false
     depends_on:
       sqlserver:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     networks:
       - connext-net

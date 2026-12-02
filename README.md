@@ -33,13 +33,16 @@ Các API dưới đây yêu cầu JWT Bearer:
 | `DELETE` | `/api/contacts/friends/{userId}` | Hủy kết bạn |
 | `POST` / `DELETE` | `/api/contacts/blocks/{userId}` | Chặn hoặc bỏ chặn; chặn sẽ xóa quan hệ bạn bè/lời mời hiện tại |
 | `GET` | `/api/conversations` | Danh sách hội thoại, tin nhắn cuối và số tin chưa đọc |
-| `POST` | `/api/conversations/groups` | Tạo nhóm; cần ít nhất 3 người tính cả người tạo và các thành viên khác phải là bạn |
+| `POST` | `/api/conversations/groups` | Tạo nhóm; cần ít nhất 3 người tính cả người tạo; chặn người dùng vẫn được áp dụng |
+| `POST` | `/api/conversations/direct/{userId}` | Mở chat riêng với người dùng; không cần kết bạn, nhưng không thể chat với người đã chặn |
+| `POST` / `DELETE` | `/api/conversations/{id}/members` | Thêm/xóa thành viên nhóm; chỉ owner |
+| `DELETE` | `/api/conversations/{id}` | Giải tán nhóm; chỉ owner |
 | `PUT` | `/api/conversations/{id}` | Đổi tên nhóm; chỉ quản trị viên |
 | `PUT` | `/api/conversations/{id}/avatar` | Cập nhật hoặc xóa ảnh đại diện nhóm; chỉ quản trị viên |
 | `PUT` | `/api/conversations/{id}/members/{memberId}/role` | Đổi vai trò thành viên; chỉ quản trị viên |
 | `POST` / `DELETE` | `/api/conversations/{id}/messages/{messageId}/pin` | Ghim hoặc bỏ ghim tin nhắn |
 | `GET` | `/api/conversations/{id}/pins` | Danh sách tin nhắn đã ghim |
-| `GET` | `/api/conversations/{id}/messages?pageSize=50` | Lấy tin nhắn; `pageSize` từ 1 đến tối đa 50 |
+| `GET` | `/api/conversations/{id}/messages?pageSize=10&before={messageId}` | Lấy trang tin nhắn cũ hơn; `pageSize` từ 1 đến tối đa 50, response có `items`, `hasMore`, `nextCursor` |
 | `POST` | `/api/conversations/{id}/read` | Cập nhật mốc đã đọc để tính số tin chưa đọc |
 
 Kết nối thời gian thực dùng SignalR tại `/hubs/chat`, xác thực JWT qua
@@ -64,8 +67,8 @@ Sau khi cấu hình SQL Server, áp dụng schema mới bằng:
 
 ### Auth, CORS và file
 
-- Đăng ký chấp nhận email tùy chọn; người dùng có thể cập nhật email tại
-  `PUT /api/users/me` trước khi yêu cầu đặt lại mật khẩu.
+- Đăng ký yêu cầu email, số điện thoại và tên; hệ thống sinh mật khẩu tạm,
+  gửi qua email và giữ đăng nhập bằng số điện thoại.
 - `POST /api/auth/forgot-password`, `POST /api/auth/verify-otp`,
   `POST /api/auth/reset-password` dùng OTP 6 số (hết hạn sau 10 phút, tối đa 5
   lần nhập sai, gửi lại sau 60 giây). Đăng nhập giới hạn 5 lần sai/phút theo số
@@ -100,6 +103,10 @@ Sau khi cấu hình SQL Server, áp dụng schema mới bằng:
 - MinIO cần `Minio:Endpoint`, `Minio:AccessKey`, `Minio:SecretKey`,
   `Minio:Bucket` và `Minio:UseSSL` qua User Secrets/biến môi trường. Bucket
   được tạo riêng tư tự động; không tạo public URL.
+- Môi trường Development tự seed 6 tài khoản, quan hệ bạn bè/chặn, chat riêng,
+  nhóm với 30 tin nhắn mỗi cuộc hội thoại và 2 tệp mẫu. Tất cả tài khoản demo
+  dùng mật khẩu `Demo@123`; seed chạy lặp lại không tạo dữ liệu trùng. Tệp mẫu
+  được tải lên MinIO, vì vậy cần cấu hình MinIO local trước khi chạy API.
 
 Ví dụ thiết lập secrets cục bộ (thay bằng thông tin SMTP/MinIO của môi trường):
 
