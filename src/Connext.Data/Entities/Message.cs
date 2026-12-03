@@ -11,6 +11,8 @@ public class Message
     public User Sender { get; set; } = null!;
     public string Content { get; set; } = string.Empty;
     public MessageType Type { get; set; }
+    public Guid? MediaAssetId { get; set; }
+    public MediaAsset? MediaAsset { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public ICollection<MessageReceipt> Receipts { get; set; } = [];
     public Guid? ReplyToMessageId { get; set; }

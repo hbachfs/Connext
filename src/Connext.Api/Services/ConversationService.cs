@@ -148,12 +148,19 @@ public class ConversationService : IConversationService
                 .ThenInclude(poll => poll!.Options)
             .Include(message => message.Poll)
                 .ThenInclude(poll => poll!.Votes)
+            .Include(message => message.MediaAsset)
             .Include(message => message.ReplyToMessage)
                 .ThenInclude(reply => reply!.Sender)
             .ToListAsync();
 
+        var readStates = await _context.ConversationMembers
+            .Where(member => member.ConversationId == conversationId)
+            .Select(member => new ConversationMemberReadState(
+                member.UserId, member.JoinedAt, member.LastReadAt))
+            .ToListAsync();
+
         return messages.OrderBy(message => message.CreatedAt).ThenBy(message => message.Id)
-            .Select(message => ToResponse(message, userId)).ToList();
+            .Select(message => ToResponse(message, userId, readStates)).ToList();
     }
 
     public async Task MarkReadAsync(Guid userId, Guid conversationId)
@@ -161,8 +168,10 @@ public class ConversationService : IConversationService
         var member = await _context.ConversationMembers.FindAsync(conversationId, userId);
         if (member is null)
             throw new InvalidOperationException("Bạn không thuộc cuộc hội thoại này.");
-        member.LastReadAt = DateTime.UtcNow;
+        var readAt = DateTime.UtcNow;
+        member.LastReadAt = readAt;
         await _context.SaveChangesAsync();
+        await _chatNotifier.MessagesReadAsync(conversationId, userId, readAt);
     }
 
     public Task<bool> IsMemberAsync(Guid userId, Guid conversationId) =>
@@ -664,9 +673,15 @@ public class ConversationService : IConversationService
                 .ThenInclude(poll => poll!.Options)
             .Include(message => message.Poll)
                 .ThenInclude(poll => poll!.Votes)
+            .Include(message => message.MediaAsset)
             .OrderByDescending(message => message.PinnedAt)
             .ToListAsync();
-        return messages.Select(message => ToResponse(message, userId)).ToList();
+        var readStates = await _context.ConversationMembers
+            .Where(member => member.ConversationId == conversationId)
+            .Select(member => new ConversationMemberReadState(
+                member.UserId, member.JoinedAt, member.LastReadAt))
+            .ToListAsync();
+        return messages.Select(message => ToResponse(message, userId, readStates)).ToList();
     }
 
     public async Task<Guid> RecordDeliveredAsync(Guid userId, Guid messageId)
@@ -801,15 +816,26 @@ public class ConversationService : IConversationService
         };
     }
 
-    private static MessageResponseDto ToResponse(Message message, Guid userId = default) => new()
+    private static MessageResponseDto ToResponse(
+        Message message,
+        Guid userId = default,
+        IReadOnlyCollection<ConversationMemberReadState>? readStates = null) => new()
     {
         Id = message.Id,
+        ConversationId = message.ConversationId,
         SenderId = message.SenderId,
         SenderDisplayName = message.Sender?.DisplayName ?? string.Empty,
         Content = message.Content,
         Type = message.Type,
         CreatedAt = message.CreatedAt,
         DeliveredToUserIds = message.Receipts.Select(receipt => receipt.UserId).ToList(),
+        ReadByUserIds = readStates?
+            .Where(member => member.UserId != message.SenderId &&
+                member.JoinedAt <= message.CreatedAt &&
+                member.LastReadAt >= message.CreatedAt)
+            .Select(member => member.UserId)
+            .ToList() ?? [],
+        Media = message.MediaAsset is null ? null : ToMediaDto(message.MediaAsset),
         ReplyToMessageId = message.ReplyToMessageId,
         ReplyToMessage = message.ReplyToMessage is null ? null : new MessageSummaryDto
         {
@@ -830,4 +856,20 @@ public class ConversationService : IConversationService
         EditedAt = message.EditedAt,
         Poll = message.Poll is null ? null : ToPollResponse(message.Poll, userId, message.ConversationId)
     };
+
+    private static ConversationMediaDto ToMediaDto(MediaAsset asset) => new()
+    {
+        Id = asset.Id,
+        Kind = asset.Kind.ToString(),
+        FileName = asset.FileName,
+        Size = asset.Size,
+        UploadedById = asset.UploadedById,
+        CreatedAt = asset.CreatedAt,
+        DownloadUrl = $"/api/conversations/{asset.ConversationId}/files/{asset.Id}"
+    };
+
+    private sealed record ConversationMemberReadState(
+        Guid UserId,
+        DateTime JoinedAt,
+        DateTime? LastReadAt);
 }

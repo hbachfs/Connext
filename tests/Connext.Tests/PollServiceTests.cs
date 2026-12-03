@@ -197,5 +197,8 @@ public class PollServiceTests
             VotedPolls.Add((conversationId, update));
             return Task.CompletedTask;
         }
+
+        public Task MessageSentAsync(Guid conversationId, MessageResponseDto message) => Task.CompletedTask;
+        public Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt) => Task.CompletedTask;
     }
 }
