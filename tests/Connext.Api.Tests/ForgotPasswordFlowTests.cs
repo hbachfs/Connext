@@ -1,4 +1,4 @@
-﻿// Test luồng quên mật khẩu qua AuthController với SQLite in-memory (ExecuteUpdateAsync không chạy trên provider InMemory).
+﻿
 using System.Text.RegularExpressions;
 using Connext.Api.Controllers;
 using Connext.Api.Services;
@@ -19,7 +19,15 @@ public sealed class ForgotPasswordFlowTests : IDisposable
         public Task SendEmailAsync(string to, string subject, string body) { lock (Sent) Sent.Add((to, body)); return Task.CompletedTask; }
     }
 
-    private const string NewPassword = "NewPass123";
+    private sealed class TestEnv(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "Connext.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
+    }
+
+    private const string NewPassword = "NewPass123!";
     private readonly SqliteConnection _conn = new("DataSource=:memory:");
     private readonly FakeTime _time = new(new DateTimeOffset(2026, 11, 9, 8, 0, 0, TimeSpan.Zero));
     private readonly CapturingMail _mail = new();
@@ -44,7 +52,10 @@ public sealed class ForgotPasswordFlowTests : IDisposable
     private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_conn).Options);
 
     private AuthController NewController() =>
-        new(NewDb(), TestConfig.Jwt(_time), _sp.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<AuthController>.Instance);
+    new(NewDb(), TestConfig.Jwt(_time), _sp.GetRequiredService<IServiceScopeFactory>(), _time,
+        NullLogger<AuthController>.Instance,
+        _mail,                                                    // SỬA: IEmailService
+        new TestEnv("Production"));
 
     private static string Msg(IActionResult r) => r switch
     {

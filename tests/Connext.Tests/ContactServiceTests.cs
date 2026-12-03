@@ -18,11 +18,12 @@ public class ContactServiceTests
         return new AppDbContext(options);
     }
 
-    private static User CreateUser(string phoneNumber, string displayName) => new()
+    private static User CreateUser(string phone, string fullName) => new()
     {
         Id = Guid.NewGuid(),
-        PhoneNumber = phoneNumber,
-        DisplayName = displayName,
+        FullName = fullName,
+        Phone = phone,
+        Email = $"{phone}@test.local",
         PasswordHash = "test-hash"
     };
 
@@ -49,7 +50,7 @@ public class ContactServiceTests
 
         var service = new ContactService(context);
         var byName = await service.SearchUsersAsync(currentUser.Id, "Jane");
-        var byPhone = await service.SearchUsersAsync(currentUser.Id, friend.PhoneNumber);
+        var byPhone = await service.SearchUsersAsync(currentUser.Id, friend.Phone);
 
         Assert.Equal(2, byName.Count);
         Assert.Contains(byName, user => user.Id == friend.Id && user.IsFriend);
@@ -85,8 +86,8 @@ public class ContactServiceTests
         await context.SaveChangesAsync();
         var service = new ContactService(context);
 
-        var sent = await service.SendFriendRequestAsync(requester.Id, $" {addressee.PhoneNumber} ");
-        var reverseDuplicate = await service.SendFriendRequestAsync(addressee.Id, requester.PhoneNumber);
+        var sent = await service.SendFriendRequestAsync(requester.Id, $" {addressee.Phone} ");        
+        var reverseDuplicate = await service.SendFriendRequestAsync(addressee.Id, requester.Phone);
         var request = await context.Friendships.SingleAsync();
 
         Assert.True(sent);
@@ -107,7 +108,7 @@ public class ContactServiceTests
         await context.SaveChangesAsync();
         var service = new ContactService(context);
 
-        Assert.False(await service.SendFriendRequestAsync(user.Id, user.PhoneNumber));
+        Assert.False(await service.SendFriendRequestAsync(user.Id, user.Phone));
         Assert.False(await service.SendFriendRequestAsync(user.Id, "0900000099"));
         Assert.False(await service.SendFriendRequestAsync(user.Id, " "));
         Assert.Empty(await context.Friendships.ToListAsync());
@@ -159,7 +160,7 @@ public class ContactServiceTests
 
         var friendResult = Assert.Single(result);
         Assert.Equal(friend.Id, friendResult.UserId);
-        Assert.Equal(friend.DisplayName, friendResult.DisplayName);
+        Assert.Equal(friend.FullName, friendResult.DisplayName);
     }
 
     [Fact]
@@ -178,7 +179,7 @@ public class ContactServiceTests
     [Theory]
     [InlineData("")]
     [InlineData("123456789012345678901")]
-    public void FriendshipRequestDto_RejectsInvalidPhoneNumberLength(string phoneNumber)
+    public void FriendshipRequestDto_RejectsInvalidPhoneNumberLength(string phoneNumber)    
     {
         var request = new FriendshipRequestDto { PhoneNumber = phoneNumber };
         var validationResults = new List<ValidationResult>();

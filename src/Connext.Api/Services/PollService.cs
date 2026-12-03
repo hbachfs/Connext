@@ -131,7 +131,11 @@ public class PollService(AppDbContext db) : IPollService
 
             var vote = poll.Votes.FirstOrDefault(v => v.UserId == userId);
             if (vote is null)
-                poll.Votes.Add(new PollVote { PollId = poll.Id, OptionId = optionId, UserId = userId, VotedAt = DateTime.UtcNow });
+            {
+                var newVote = new PollVote { PollId = poll.Id, OptionId = optionId, UserId = userId, VotedAt = DateTime.UtcNow };
+                poll.Votes.Add(newVote);
+                db.Entry(newVote).State = EntityState.Added;   // ép Added dù Id đã có giá trị
+            }
             else if (vote.OptionId != optionId)
             {
                 vote.OptionId = optionId;

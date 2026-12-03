@@ -38,4 +38,6 @@ public class User
 
     public int OtpFailedCount { get; set; }
     public DateTime? OtpLockedUntil { get; set; }
+
+    public bool MustChangePassword { get; set; }
 }

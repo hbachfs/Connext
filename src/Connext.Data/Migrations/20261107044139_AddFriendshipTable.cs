@@ -43,7 +43,7 @@ namespace Connext.Data.Migrations
                 name: "IX_Friendships_AddresseeId",
                 table: "Friendships",
                 column: "AddresseeId");
-
+                
             migrationBuilder.CreateIndex(
                 name: "IX_Friendships_RequesterId_AddresseeId",
                 table: "Friendships",

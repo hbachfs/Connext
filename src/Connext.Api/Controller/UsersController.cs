@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using Connext.Shared.DTOs.Auth;
+using Connext.Shared.Chat;
 
 namespace Connext.Api.Controllers;
 
@@ -86,6 +88,44 @@ public class UsersController : ControllerBase
         await _context.SaveChangesAsync();
 
         return Ok(ApiResponse<object>.Ok(null, "Đổi mật khẩu thành công."));
+    }
+    // THÊM: using Connext.Shared.Chat; using System.Security.Claims; using Microsoft.EntityFrameworkCore;
+    [HttpGet]   // CHỈNH: đổi route nếu UsersController đã có [HttpGet] khác (ví dụ "all")
+    public async Task<IActionResult> GetUsers(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? search = null)
+    {
+        var me = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _context.Users.AsNoTracking()          // CHỈNH: tên field DbContext trong controller
+            .Where(u => u.Id != me)
+            // Ẩn người đã chặn mình hoặc bị mình chặn
+            .Where(u => !_context.UserBlocks.Any(b =>
+                (b.BlockerId == me && b.BlockedUserId == u.Id) ||
+                (b.BlockerId == u.Id && b.BlockedUserId == me)));
+
+        var term = search?.Trim();
+        if (!string.IsNullOrEmpty(term))
+            query = query.Where(u => u.FullName.Contains(term));
+
+        var total = await query.CountAsync();
+
+        var items = await query
+            .OrderBy(u => u.FullName).ThenBy(u => u.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(u => new UserListItemDto
+            {
+                Id = u.Id,
+                FullName = u.FullName,
+                AvatarUrl = u.AvatarUrl,
+                IsOnline = u.IsOnline
+            })
+            .ToListAsync();
+
+        return Ok(ApiResponse<object>.Ok(new { items, total, page, pageSize }));
     }
 }
 

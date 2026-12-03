@@ -118,6 +118,8 @@ public sealed class ConversationGroupTests : IDisposable
     {
         RequesterId = requesterId,
         AddresseeId = addresseeId,
+        PairUserLowId = requesterId.CompareTo(addresseeId) < 0 ? requesterId : addresseeId,
+        PairUserHighId = requesterId.CompareTo(addresseeId) < 0 ? addresseeId : requesterId,
         Status = FriendshipStatus.Accepted
     };
     // THÊM: notifier giả, không làm gì

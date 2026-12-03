@@ -9,8 +9,9 @@ using Microsoft.OpenApi;
 using System.Text;
 using System.Threading.RateLimiting;
 using Connext.Shared;                      
-using Microsoft.AspNetCore.Http.Features;  
-
+using Microsoft.AspNetCore.Http.Features;
+using Connext.Api.Data;
+using Microsoft.EntityFrameworkCore;
 
 Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads"));
 
@@ -115,7 +116,8 @@ builder.Services.AddSingleton<CallManager>();
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = Limits.MaxRequestBytes);
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = Limits.MaxRequestBytes);
 builder.Services.AddScoped<IPollService, PollService>();
-
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -127,10 +129,19 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Migrate (Development) + seed (Development hoặc Seed:Enabled=true cho môi trường demo)
+var seedEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Seed:Enabled");
+if (app.Environment.IsDevelopment() || seedEnabled)
 {
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+
+    if (seedEnabled)
+    {
+        var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+        await Connext.Api.Data.DbSeeder.SeedAsync(db, webRoot, pw => BCrypt.Net.BCrypt.HashPassword(pw));
+    }
 }
 
 if (app.Environment.IsDevelopment())
@@ -140,6 +151,16 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/swagger/v1/swagger.json", "Connext API v1");
     });
+}
+// Seed: chỉ Development hoặc khi bật cờ Seed:Enabled=true (môi trường demo)
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Seed:Enabled"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();                       // đảm bảo bảng đã tồn tại
+    var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+    // CHỈNH: dùng đúng hàm hash của AuthService (tìm: Select-String "BCrypt|PasswordHasher|HashPassword")
+    await DbSeeder.SeedAsync(db, webRoot, pw => BCrypt.Net.BCrypt.HashPassword(pw));
 }
 
 app.UseHttpsRedirection();

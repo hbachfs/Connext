@@ -130,6 +130,8 @@ public class FriendsController : ControllerBase
         {
             RequesterId = userId,
             AddresseeId = targetUser.Id,
+            PairUserLowId = userId.CompareTo(targetUser.Id) < 0 ? userId : targetUser.Id,
+            PairUserHighId = userId.CompareTo(targetUser.Id) < 0 ? targetUser.Id : userId,
             Status = FriendshipStatus.Pending
         });
         await _context.SaveChangesAsync();

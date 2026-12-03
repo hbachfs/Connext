@@ -4,16 +4,16 @@ namespace Connext.Shared.DTOs.Auth;
 
 public class RegisterRequestDto
 {
-    [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
-    [Phone(ErrorMessage = "Số điện thoại không hợp lệ.")]
-    public string PhoneNumber { get; set; } = string.Empty;
+    [Required(ErrorMessage = "Tên hiển thị không được để trống.")]
+    [StringLength(100, ErrorMessage = "Tên hiển thị tối đa 100 ký tự.")]
+    public string FullName { get; set; } = string.Empty;   // tên hiển thị
 
-    [Required(ErrorMessage = "Mật khẩu là bắt buộc.")]
-    [MinLength(6, ErrorMessage = "Mật khẩu phải có ít nhất 6 ký tự.")]
-    public string Password { get; set; } = string.Empty;
+    [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+    [StringLength(20, ErrorMessage = "Số điện thoại tối đa 20 ký tự.")]
+    public string Phone { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Tên hiển thị là bắt buộc.")]
-    [MaxLength(100, ErrorMessage = "Tên hiển thị tối đa 100 ký tự.")]
-    public string DisplayName { get; set; } = string.Empty;
+    [Required(ErrorMessage = "Email không được để trống.")]
+    [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
+    [StringLength(256, ErrorMessage = "Email tối đa 256 ký tự.")]
+    public string Email { get; set; } = string.Empty;
 }
-

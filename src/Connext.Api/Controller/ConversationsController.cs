@@ -22,6 +22,9 @@ public class ConversationsController : ControllerBase
     private readonly IDirectConversationService directService;
     private readonly IDirectConversationNotifier notifier;
 
+    private const int DefaultPageSize = 30;
+    private const int MaxPageSize = 100;
+
     public ConversationsController(
       AppDbContext context,
       IDirectConversationService directService,
@@ -124,10 +127,37 @@ public class ConversationsController : ControllerBase
     }
 
     // Xóa hội thoại (chỉ phía mình): cắt lịch sử tại thời điểm này và ẩn khỏi danh sách
+    // Chat 1-1: xóa phía mình (giữ hành vi cũ). Nhóm: chỉ chủ nhóm được xóa, xóa hẳn cho mọi người.
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
         var userId = GetCurrentUserId();
+
+        var info = await _context.Conversations.AsNoTracking()
+            .Where(c => c.Id == id && c.Members.Any(m => m.UserId == userId))
+            .Select(c => new { c.IsGroup, c.CreatedById })
+            .FirstOrDefaultAsync();
+        if (info == null)
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy hội thoại."));
+
+        if (!info.IsGroup)
+            return await HideForMeAsync(id, userId);
+
+        if (info.CreatedById != userId)
+            return Forbidden("Chỉ chủ nhóm mới được xóa nhóm. Bạn có thể chọn \"Rời nhóm\".");
+
+        var memberIds = await _context.ConversationMembers.AsNoTracking()
+            .Where(cm => cm.ConversationId == id).Select(cm => cm.UserId).ToListAsync();
+
+        await DeleteGroupDataAsync(id);
+
+        // Mọi thành viên (kể cả các tab khác của owner) tự gỡ nhóm khỏi giao diện
+        await NotifyAsync(memberIds, "ConversationDeleted", id);
+        return Ok(ApiResponse<object>.Ok(null, "Đã xóa nhóm."));
+    }
+
+    private async Task<IActionResult> HideForMeAsync(Guid id, Guid userId)
+    {
         DateTime? now = DateTime.UtcNow;
         var updated = await _context.ConversationMembers
             .Where(cm => cm.ConversationId == id && cm.UserId == userId)
@@ -139,6 +169,31 @@ public class ConversationsController : ControllerBase
         return updated == 0
             ? NotFound(ApiResponse<object>.Fail("Không tìm thấy hội thoại."))
             : Ok(ApiResponse<object>.Ok(null, "Đã xóa hội thoại."));
+    }
+
+    // Xóa theo thứ tự từ con tới cha để không vướng khóa ngoại Restrict, gói trong 1 transaction
+    private async Task DeleteGroupDataAsync(Guid id)
+    {
+        await using var tx = await _context.Database.BeginTransactionAsync();
+
+        var messageIds = _context.Messages.Where(m => m.ConversationId == id).Select(m => m.Id);
+
+        await _context.MessagePins.Where(p => p.ConversationId == id).ExecuteDeleteAsync();
+        await _context.PollVotes.Where(v => messageIds.Contains(v.Poll.MessageId)).ExecuteDeleteAsync();
+        await _context.PollOptions.Where(o => messageIds.Contains(o.Poll.MessageId)).ExecuteDeleteAsync();
+        await _context.Polls.Where(p => messageIds.Contains(p.MessageId)).ExecuteDeleteAsync();
+        await _context.MessageReactions.Where(r => messageIds.Contains(r.MessageId)).ExecuteDeleteAsync();
+        await _context.MessageMentions.Where(x => messageIds.Contains(x.MessageId)).ExecuteDeleteAsync();
+
+        // Tin trả lời trỏ tới tin khác (FK Restrict): gỡ liên kết trước khi xóa tin
+        await _context.Messages.Where(m => m.ConversationId == id && m.ReplyToMessageId != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.ReplyToMessageId, (long?)null));
+        await _context.Messages.Where(m => m.ConversationId == id).ExecuteDeleteAsync();
+
+        await _context.ConversationMembers.Where(cm => cm.ConversationId == id).ExecuteDeleteAsync();
+        await _context.Conversations.Where(c => c.Id == id).ExecuteDeleteAsync();
+
+        await tx.CommitAsync();
     }
 
     // Tạo một nhóm mới
@@ -162,7 +217,7 @@ public class ConversationsController : ControllerBase
         if (memberIds.Count < MinimumGroupMembers)
         {
             return BadRequest(ApiResponse<object>.Fail(
-                "Nhóm phải có ít nhất 3 thành viên, bao gồm cả người tạo nhóm."));
+                $"Nhóm phải có ít nhất {MinimumGroupMembers} thành viên, bao gồm cả người tạo nhóm."));
         }
 
         if (memberIds.Count > MaximumGroupMembers)
@@ -180,21 +235,29 @@ public class ConversationsController : ControllerBase
         if (missingUserIds.Count > 0)
             return BadRequest(ApiResponse<object>.Fail("Một hoặc nhiều thành viên không tồn tại."));
 
-        var friendIds = await _context.Friendships
-           .Where(f => f.Status == FriendshipStatus.Accepted &&
-               (f.RequesterId == userId || f.AddresseeId == userId))
-           .Select(f => f.RequesterId == userId ? f.AddresseeId : f.RequesterId)
-           .ToListAsync();
+        //var friendIds = await _context.Friendships
+        //   .Where(f => f.Status == FriendshipStatus.Accepted &&
+        //       (f.RequesterId == userId || f.AddresseeId == userId))
+        //   .Select(f => f.RequesterId == userId ? f.AddresseeId : f.RequesterId)
+        //   .ToListAsync();
 
-        var nonFriends = memberIds
-            .Where(id => id != userId && !friendIds.Contains(id))
-            .ToList();
 
-        if (nonFriends.Count > 0)
-        {
-            return BadRequest(ApiResponse<object>.Fail(
-                "Bạn chỉ có thể thêm những người đã là bạn bè."));
-        }
+        //var nonFriends = memberIds
+        //    .Where(id => id != userId && !friendIds.Contains(id))
+        //    .ToList();
+
+        //if (nonFriends.Count > 0)
+        //{
+        //    return BadRequest(ApiResponse<object>.Fail(
+        //        "Bạn chỉ có thể thêm những người đã là bạn bè."));
+        //}
+
+        var otherIds = memberIds.Where(id => id != userId).ToList();
+        var hasBlocked = await _context.UserBlocks.AsNoTracking().AnyAsync(b =>
+            (b.BlockerId == userId && otherIds.Contains(b.BlockedUserId)) ||
+            (b.BlockedUserId == userId && otherIds.Contains(b.BlockerId)));
+        if (hasBlocked)
+            return BadRequest(ApiResponse<object>.Fail("Không thể thêm người dùng đã chặn hoặc đã chặn bạn."));
 
         var conversation = new Conversation
         {
@@ -224,9 +287,6 @@ public class ConversationsController : ControllerBase
                 memberCount = memberIds.Count
             },
             "Tạo nhóm thành công."));
-
-     
-
     }
 
     // Danh sách thành viên (mọi thành viên đều xem được)
@@ -263,9 +323,8 @@ public class ConversationsController : ControllerBase
         var me = group?.Members.FirstOrDefault(m => m.UserId == userId);
         if (group == null || me == null)
             return NotFound(ApiResponse<object>.Fail("Không tìm thấy nhóm."));
-        if (me.Role != "Admin")
-            return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponse<object>.Fail("Chỉ quản trị viên nhóm mới được thêm thành viên."));
+        if (!IsOwner(group, userId))
+            return Forbidden("Chỉ chủ nhóm mới được thêm thành viên.");
 
         var newIds = (request.MemberIds ?? new List<Guid>())
             .Distinct()
@@ -277,9 +336,12 @@ public class ConversationsController : ControllerBase
         if (group.Members.Count + newIds.Count > MaximumGroupMembers)
             return BadRequest(ApiResponse<object>.Fail($"Nhóm không được vượt quá {MaximumGroupMembers} thành viên."));
 
-        var friendIds = await GetFriendIdsAsync(userId);
-        if (newIds.Any(x => !friendIds.Contains(x)))
-            return BadRequest(ApiResponse<object>.Fail("Bạn chỉ có thể thêm những người đã là bạn bè."));
+        //var friendIds = await GetFriendIdsAsync(userId);
+        //if (newIds.Any(x => !friendIds.Contains(x)))
+        //    return BadRequest(ApiResponse<object>.Fail("Bạn chỉ có thể thêm những người đã là bạn bè."));
+        var existing = await _context.Users.Where(u => newIds.Contains(u.Id)).CountAsync();
+        if (existing != newIds.Count)
+            return BadRequest(ApiResponse<object>.Fail("Một hoặc nhiều thành viên không tồn tại."));
 
         // THÊM: issue yêu cầu "chỉ thêm bạn bè chưa bị chặn" -> kiểm tra chặn 2 chiều
         var hasBlocked = await _context.UserBlocks.AsNoTracking().AnyAsync(b =>
@@ -403,22 +465,21 @@ public class ConversationsController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { memberId, role = request.Role }, "Đã cập nhật quyền."));
     }
 
-    [HttpPost("direct/{friendId:guid}")]
-    // SỬA: bỏ [Authorize] lặp vì class đã có [Authorize]
-    public async Task<IActionResult> GetOrCreateDirect(Guid friendId, CancellationToken ct)
+    [HttpPost("direct/{otherUserId:guid}")]
+    public async Task<IActionResult> GetOrCreateDirect(Guid otherUserId, CancellationToken ct)
     {
-        var userId = GetCurrentUserId(); // SỬA: dùng helper có sẵn thay cho Guid.Parse(...)
+        var userId = GetCurrentUserId();
 
-        var result = await directService.GetOrCreateForFriendAsync(userId, friendId, ct);
+        var result = await directService.GetOrCreateAsync(userId, otherUserId, ct);
 
         switch (result.Error)
         {
             case DirectError.UserNotFound:
                 return NotFound(new { message = "Người dùng không tồn tại" });
-            case DirectError.NotFriends:
-                return StatusCode(403, new { message = "Hai bạn chưa là bạn bè" });
             case DirectError.Blocked:
                 return StatusCode(403, new { message = "Không thể nhắn tin với người dùng này" });
+            case DirectError.InvalidTarget:
+                return BadRequest(new { message = "Không thể tạo hội thoại với chính mình" });
         }
 
         var conv = result.Conversation!;
@@ -426,6 +487,40 @@ public class ConversationsController : ControllerBase
 
         var dto = new { conv.Id, conv.IsGroup, MemberIds = conv.Members.Select(m => m.UserId) };
         return result.Created ? Created($"/api/conversations/{conv.Id}", dto) : Ok(dto);
+    }
+
+    [HttpGet("{id:guid}/messages")]
+    public async Task<IActionResult> GetMessages(Guid id, [FromQuery] long? before = null, [FromQuery] int limit = DefaultPageSize)
+    {
+        var userId = GetCurrentUserId();
+        limit = Math.Clamp(limit, 1, MaxPageSize);
+
+        var member = await _context.ConversationMembers.AsNoTracking()
+            .FirstOrDefaultAsync(cm => cm.ConversationId == id && cm.UserId == userId);
+        if (member == null)
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy hội thoại."));
+
+        var query = _context.Messages.AsNoTracking()
+            .Include(m => m.Mentions)
+            .Where(m => m.ConversationId == id);
+
+        // Không hiện lại lịch sử đã xóa phía mình
+        if (member.ClearedAt.HasValue)
+            query = query.Where(m => m.CreatedAt > member.ClearedAt.Value);
+
+        if (before.HasValue)
+            query = query.Where(m => m.Id < before.Value);
+
+        // Id là khóa tăng dần duy nhất => thứ tự ổn định, không trùng/sót tin khi có tin mới đến
+        var rows = await query.OrderByDescending(m => m.Id).Take(limit + 1).ToListAsync();
+
+        var hasMore = rows.Count > limit;
+        if (hasMore) rows.RemoveAt(rows.Count - 1);
+
+        var items = rows.Select(m => MessageMapper.ToDto(m, m.SenderId == userId)).ToList();
+        long? nextCursor = rows.Count > 0 ? rows[^1].Id : null;
+
+        return Ok(ApiResponse<object>.Ok(new { items, nextCursor, hasMore }));
     }
     // SỬA: 2 field directService/notifier đã chuyển lên đầu class cùng các field khác
 
@@ -442,22 +537,17 @@ public class ConversationsController : ControllerBase
         if (target == null)
             return NotFound(ApiResponse<object>.Fail("Người này không ở trong nhóm."));
 
-        if (targetId != userId)
-        {
-            if (me.Role != "Admin")
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    ApiResponse<object>.Fail("Chỉ quản trị viên nhóm mới được xóa thành viên."));
-            if (target.Role == "Admin")
-                return BadRequest(ApiResponse<object>.Fail("Không thể xóa quản trị viên khác khỏi nhóm."));
-        }
+        // Xóa NGƯỜI KHÁC: chỉ chủ nhóm. Tự rời nhóm: ai cũng được.
+        if (targetId != userId && !IsOwner(group, userId))
+            return Forbidden("Chỉ chủ nhóm mới được xóa thành viên.");
 
-        // Quy tắc 3 người: tự rời mà còn dưới 3 người thì GIẢI TÁN; admin xóa người thì vẫn bị chặn
+        // Quy tắc 3 người: tự rời mà còn dưới 3 người thì GIẢI TÁN; owner xóa người thì bị chặn
         var willDisband = group.Members.Count - 1 < MinimumGroupMembers;
         if (willDisband && targetId != userId)
             return BadRequest(ApiResponse<object>.Fail(
                 $"Nhóm phải còn ít nhất {MinimumGroupMembers} thành viên."));
 
-        if (willDisband)   // giải tán = gỡ toàn bộ thành viên (không xóa tin để khỏi vướng khóa ngoại)
+        if (willDisband)
         {
             var allIds = group.Members.Select(m => m.UserId).ToList();
             _context.ConversationMembers.RemoveRange(group.Members.ToList());
@@ -467,18 +557,27 @@ public class ConversationsController : ControllerBase
         }
 
         _context.ConversationMembers.Remove(target);
+        var remainingMembers = group.Members.Where(m => m.UserId != targetId).ToList();
 
-        // Quản trị viên cuối cùng rời đi: chuyển quyền cho người vào nhóm sớm nhất
-        if (target.Role == "Admin" && !group.Members.Any(m => m.UserId != targetId && m.Role == "Admin"))
+        if (IsOwner(group, targetId))
         {
-            group.Members.Where(m => m.UserId != targetId).OrderBy(m => m.JoinedAt).First().Role = "Admin";
+            // Chủ nhóm rời đi: chuyển quyền cho admin vào sớm nhất, không có admin thì thành viên vào sớm nhất
+            var next = remainingMembers
+                .OrderByDescending(m => m.Role == "Admin")
+                .ThenBy(m => m.JoinedAt)
+                .First();
+            group.CreatedById = next.UserId;
+            next.Role = "Admin";
+        }
+        else if (target.Role == "Admin" && !remainingMembers.Any(m => m.Role == "Admin"))
+        {
+            remainingMembers.OrderBy(m => m.JoinedAt).First().Role = "Admin";
         }
 
         await _context.SaveChangesAsync();
 
-        var remaining = group.Members.Where(m => m.UserId != targetId).Select(m => m.UserId).ToList();
         await NotifyAsync(new[] { targetId }, "RemovedFromConversation", id);
-        await NotifyAsync(remaining, "ConversationUpdated", id);
+        await NotifyAsync(remainingMembers.Select(m => m.UserId), "ConversationUpdated", id);
 
         return Ok(ApiResponse<object>.Ok(null, targetId == userId ? "Bạn đã rời nhóm." : "Đã xóa thành viên khỏi nhóm."));
     }
@@ -512,6 +611,11 @@ public class ConversationsController : ControllerBase
         if (ago.TotalHours < 24) return $"Hoạt động {(int)ago.TotalHours} giờ trước";
         return $"Hoạt động {(int)ago.TotalDays} ngày trước";
     }
+
+    private static bool IsOwner(Conversation group, Guid userId) => group.CreatedById == userId;
+
+    private static IActionResult Forbidden(string message) =>
+        new ObjectResult(ApiResponse<object>.Fail(message)) { StatusCode = StatusCodes.Status403Forbidden };
 }
 // THÊM: request mới cho 2 endpoint avatar và phân quyền
 // (nếu dự án để các request trong thư mục Shared thì chuyển 2 dòng này sang đó cho đồng bộ)

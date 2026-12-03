@@ -1,4 +1,4 @@
-// src/Connext.Api/Services/GroupService.cs
+
 using Connext.Data;
 using Connext.Data.Entities;
 using Microsoft.EntityFrameworkCore;

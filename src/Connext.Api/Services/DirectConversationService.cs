@@ -1,11 +1,10 @@
-
 using Connext.Data;
 using Connext.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Connext.Api.Services;
 
-public enum DirectError { None, UserNotFound, NotFriends, Blocked }
+public enum DirectError { None, UserNotFound, Blocked, InvalidTarget }
 
 public record DirectResult(Conversation? Conversation, bool Created, DirectError Error)
 {
@@ -15,7 +14,7 @@ public record DirectResult(Conversation? Conversation, bool Created, DirectError
 public interface IDirectConversationService
 {
     Task<(Conversation Conversation, bool Created)> EnsureAsync(Guid userA, Guid userB, CancellationToken ct = default);
-    Task<DirectResult> GetOrCreateForFriendAsync(Guid userId, Guid friendId, CancellationToken ct = default);
+    Task<DirectResult> GetOrCreateAsync(Guid userId, Guid otherUserId, CancellationToken ct = default);
 }
 
 public class DirectConversationService(AppDbContext db) : IDirectConversationService
@@ -36,7 +35,7 @@ public class DirectConversationService(AppDbContext db) : IDirectConversationSer
             Id = Guid.NewGuid(),
             IsGroup = false,
             DirectKey = key,
-            // Nếu Conversation có cột bắt buộc khác (CreatedAt...) thì gán thêm ở đây
+            CreatedById = userA,
             Members =
             [
                 new ConversationMember { UserId = userA },
@@ -62,28 +61,27 @@ public class DirectConversationService(AppDbContext db) : IDirectConversationSer
         }
     }
 
-    public async Task<DirectResult> GetOrCreateForFriendAsync(Guid userId, Guid friendId, CancellationToken ct = default)
+    // Không còn yêu cầu quan hệ bạn bè (theo đề của thầy). Vẫn chặn khi một trong hai bên đã chặn bên kia.
+    public async Task<DirectResult> GetOrCreateAsync(Guid userId, Guid otherUserId, CancellationToken ct = default)
     {
-        if (userId == friendId) return new(null, false, DirectError.NotFriends);
+        if (userId == otherUserId)
+            return new(null, false, DirectError.InvalidTarget);
 
-        if (!await db.Users.AnyAsync(u => u.Id == friendId, ct))
+        if (!await db.Users.AnyAsync(u => u.Id == otherUserId, ct))
             return new(null, false, DirectError.UserNotFound);
 
-        if (await IsBlockedAsync(userId, friendId, ct))
+        if (await IsBlockedAsync(userId, otherUserId, ct))
             return new(null, false, DirectError.Blocked);
 
-        var isFriend = await db.Friendships.AsNoTracking().AnyAsync(f =>
-            f.Status == FriendshipStatus.Accepted &&
-            ((f.RequesterId == userId && f.AddresseeId == friendId) ||
-             (f.RequesterId == friendId && f.AddresseeId == userId)), ct);
-        if (!isFriend) return new(null, false, DirectError.NotFriends);
-
-        var (conv, created) = await EnsureAsync(userId, friendId, ct);
+        var (conv, created) = await EnsureAsync(userId, otherUserId, ct);
         return new(conv, created, DirectError.None);
     }
 
-    // TODO: nối vào bảng chặn thật của dự án (kiểm tra cả 2 chiều). Hiện develop chưa có.
-    private Task<bool> IsBlockedAsync(Guid a, Guid b, CancellationToken ct) => Task.FromResult(false);
+    // Chặn 2 chiều: A chặn B hoặc B chặn A đều không được nhắn tin
+    private Task<bool> IsBlockedAsync(Guid a, Guid b, CancellationToken ct) =>
+        db.UserBlocks.AsNoTracking().AnyAsync(x =>
+            (x.BlockerId == a && x.BlockedUserId == b) ||
+            (x.BlockerId == b && x.BlockedUserId == a), ct);
 
     private Task<Conversation?> FindAsync(string key, CancellationToken ct) =>
         db.Conversations.Include(c => c.Members)

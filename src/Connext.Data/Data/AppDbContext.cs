@@ -46,9 +46,9 @@ public class AppDbContext : DbContext
         builder.Entity<User>().HasIndex(u => u.Phone).IsUnique();
         builder.Entity<User>().HasIndex(u => u.Email).IsUnique();
 
-        // Friendship Constraints (Ngăn kết bạn trùng)
+        // Friendship: mỗi cặp người chỉ có 1 quan hệ, bất kể ai gửi lời mời trước
         builder.Entity<Friendship>()
-            .HasIndex(f => new { f.RequesterId, f.AddresseeId })
+            .HasIndex(f => new { f.PairUserLowId, f.PairUserHighId })
             .IsUnique();
 
         builder.Entity<Friendship>()

@@ -171,7 +171,9 @@ namespace Connext.Data.Migrations
 
                     b.HasIndex("AddresseeId");
 
-                    b.HasIndex("RequesterId", "AddresseeId")
+                    b.HasIndex("RequesterId");
+
+                    b.HasIndex("PairUserLowId", "PairUserHighId")
                         .IsUnique();
 
                     b.ToTable("Friendships");
@@ -335,6 +337,86 @@ namespace Connext.Data.Migrations
                     b.ToTable("PasswordResetOtps");
                 });
 
+            modelBuilder.Entity("Connext.Data.Entities.Poll", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.ToTable("Polls");
+                });
+
+            modelBuilder.Entity("Connext.Data.Entities.PollOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PollId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PollId");
+
+                    b.ToTable("PollOptions");
+                });
+
+            modelBuilder.Entity("Connext.Data.Entities.PollVote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OptionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PollId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("VotedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OptionId");
+
+                    b.HasIndex("PollId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("PollVotes");
+                });
+
             modelBuilder.Entity("Connext.Data.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -366,6 +448,15 @@ namespace Connext.Data.Migrations
                         .HasColumnType("bit");
 
                     b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OtpFailedCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("OtpLockedUntil")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("PasswordHash")
@@ -527,6 +618,47 @@ namespace Connext.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Connext.Data.Entities.Poll", b =>
+                {
+                    b.HasOne("Connext.Data.Entities.Message", "Message")
+                        .WithOne("Poll")
+                        .HasForeignKey("Connext.Data.Entities.Poll", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Connext.Data.Entities.PollOption", b =>
+                {
+                    b.HasOne("Connext.Data.Entities.Poll", "Poll")
+                        .WithMany("Options")
+                        .HasForeignKey("PollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Poll");
+                });
+
+            modelBuilder.Entity("Connext.Data.Entities.PollVote", b =>
+                {
+                    b.HasOne("Connext.Data.Entities.PollOption", "Option")
+                        .WithMany()
+                        .HasForeignKey("OptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Connext.Data.Entities.Poll", "Poll")
+                        .WithMany("Votes")
+                        .HasForeignKey("PollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Option");
+
+                    b.Navigation("Poll");
+                });
+
             modelBuilder.Entity("Connext.Data.Entities.UserBlock", b =>
                 {
                     b.HasOne("Connext.Data.Entities.User", "BlockedUser")
@@ -557,7 +689,16 @@ namespace Connext.Data.Migrations
                 {
                     b.Navigation("Mentions");
 
+                    b.Navigation("Poll");
+
                     b.Navigation("Reactions");
+                });
+
+            modelBuilder.Entity("Connext.Data.Entities.Poll", b =>
+                {
+                    b.Navigation("Options");
+
+                    b.Navigation("Votes");
                 });
 
             modelBuilder.Entity("Connext.Data.Entities.User", b =>

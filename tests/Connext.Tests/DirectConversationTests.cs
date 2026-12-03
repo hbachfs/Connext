@@ -1,9 +1,10 @@
-
 using Connext.Api.Services;
 using Connext.Data;
 using Connext.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+
+namespace Connext.Tests;
 
 public class DirectConversationTests
 {
@@ -15,20 +16,31 @@ public class DirectConversationTests
         return (db, new DirectConversationService(db));
     }
 
-    // Tạo 2 user. Nếu User có trường bắt buộc (Email, Phone...) thì gán thêm ở đây.
+    private static User NewUser(Guid id, string phone) => new()
+    {
+        Id = id,
+        FullName = $"User {phone}",
+        Phone = phone,
+        Email = $"{phone}@test.local",
+        PasswordHash = "test-hash"
+    };
+
+    private static Friendship NewFriendship(Guid a, Guid b, FriendshipStatus status) => new()
+    {
+        RequesterId = a,
+        AddresseeId = b,
+        PairUserLowId = a.CompareTo(b) < 0 ? a : b,
+        PairUserHighId = a.CompareTo(b) < 0 ? b : a,
+        Status = status
+    };
+
     private static async Task<(Guid a, Guid b)> SeedUsersAsync(AppDbContext db, bool friends)
     {
-        var a = Guid.NewGuid(); var b = Guid.NewGuid();
-        db.Users.AddRange(new User { Id = a }, new User { Id = b });
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        db.Users.AddRange(NewUser(a, "0900000001"), NewUser(b, "0900000002"));
         if (friends)
-            db.Friendships.Add(new Friendship
-            {
-                RequesterId = a,
-                AddresseeId = b,
-                PairUserLowId = a.CompareTo(b) < 0 ? a : b,
-                PairUserHighId = a.CompareTo(b) < 0 ? b : a,
-                Status = FriendshipStatus.Accepted
-            });
+            db.Friendships.Add(NewFriendship(a, b, FriendshipStatus.Accepted));
         await db.SaveChangesAsync();
         return (a, b);
     }
@@ -80,7 +92,7 @@ public class DirectConversationTests
     {
         var (db, svc) = Setup();
         var (a, b) = await SeedUsersAsync(db, friends: false);
-        db.Friendships.Add(new Friendship { RequesterId = a, AddresseeId = b, Status = FriendshipStatus.Pending });
+        db.Friendships.Add(NewFriendship(a, b, FriendshipStatus.Pending));
         await db.SaveChangesAsync();
 
         var r = await svc.GetOrCreateForFriendAsync(a, b);

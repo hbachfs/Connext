@@ -225,10 +225,11 @@ public class ChatHub : Hub
         {
             var otherId = members.FirstOrDefault(m => m.UserId != userId)?.UserId
                           ?? throw new HubException("Hội thoại không hợp lệ.");
-            // SỬA: enum FriendshipStatus thay cho "Accepted"
-            var areFriends = await _context.Friendships.AsNoTracking().AnyAsync(f => f.Status == FriendshipStatus.Accepted &&
-                ((f.RequesterId == userId && f.AddresseeId == otherId) || (f.RequesterId == otherId && f.AddresseeId == userId)));
-            if (!areFriends) throw new HubException("Hai bạn không còn là bạn bè nên không thể nhắn tin.");
+
+            var isBlocked = await _context.UserBlocks.AsNoTracking().AnyAsync(b =>
+                (b.BlockerId == userId && b.BlockedUserId == otherId) ||
+                (b.BlockerId == otherId && b.BlockedUserId == userId));
+            if (isBlocked) throw new HubException("Không thể nhắn tin với người dùng này.");
         }
 
         // @mention, chỉ nhận thành viên của nhóm, bỏ chính mình, bỏ trùng, tối đa MaxMentions

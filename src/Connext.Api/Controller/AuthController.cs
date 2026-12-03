@@ -3,9 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
-
-namespace Connext.Api.Controllers;
-
+using Connext.Shared.Validation;
+using Connext.Shared.DTOs.Auth;
+using Microsoft.Extensions.Hosting;
+using System.Net;
 [ApiController]
 [Route("api/auth")]
 public class AuthController : ControllerBase
@@ -28,38 +29,85 @@ public class AuthController : ControllerBase
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _time;
     private readonly ILogger<AuthController> _logger;
-
+    private readonly IEmailService _email;
+    private readonly IHostEnvironment _env;
+    private readonly IAuthService _auth;
     public AuthController(AppDbContext context, JwtHelper jwtHelper, IServiceScopeFactory scopes,
-        TimeProvider time, ILogger<AuthController> logger)
+    TimeProvider time, ILogger<AuthController> logger,
+    IEmailService email, IHostEnvironment env)
     {
         _context = context;
         _jwtHelper = jwtHelper;
         _scopes = scopes;
         _time = time;
         _logger = logger;
+        _email = email;
+        _env = env;
     }
 
     [HttpPost("register")]
-    public async Task<IActionResult> Register(RegisterRequest req)
+    public async Task<IActionResult> Register(RegisterRequestDto req)
     {
-        if (await _context.Users.AnyAsync(u => u.Phone == req.Phone))
+        var phone = req.Phone.Trim();
+        var email = req.Email.Trim();
+        var emailKey = email.ToLowerInvariant();
+
+        if (await _context.Users.AnyAsync(u => u.Phone == phone))
             return BadRequest(ApiResponse<object>.Fail("Số điện thoại đã được sử dụng."));
 
-        if (await _context.Users.AnyAsync(u => u.Email == req.Email))
+        if (await _context.Users.AnyAsync(u => u.Email.ToLower() == emailKey))
             return BadRequest(ApiResponse<object>.Fail("Email đã được sử dụng."));
 
-        var user = new User
+        // Mật khẩu ngẫu nhiên đạt chính sách chung; chỉ lưu bản băm
+        var password = PasswordGenerator.Generate();
+
+        await using var tx = await _context.Database.BeginTransactionAsync();
+
+        _context.Users.Add(new User
         {
-            FullName = req.FullName,
-            Phone = req.Phone,
-            Email = req.Email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password)
-        };
+            FullName = req.FullName.Trim(),
+            Phone = phone,
+            Email = email,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(password),
+            MustChangePassword = true   // bắt đổi mật khẩu ở lần đăng nhập đầu
+        });
 
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // Hai request đăng ký cùng lúc đụng unique index (Phone/Email)
+            return BadRequest(ApiResponse<object>.Fail("Email hoặc số điện thoại đã được sử dụng."));
+        }
 
-        return Ok(ApiResponse<object>.Ok(null, "Đăng ký thành công."));
+        try
+        {
+            await _email.SendEmailAsync(email, "Tài khoản Connext của bạn",
+                $"Xin chào {WebUtility.HtmlEncode(req.FullName.Trim())},<br/>" +
+                $"Mật khẩu đăng nhập tạm thời của bạn là: <b>{WebUtility.HtmlEncode(password)}</b><br/>" +
+                "Hãy đăng nhập bằng số điện thoại và mật khẩu này, sau đó đổi mật khẩu ngay.");
+        }
+        catch (Exception ex)
+        {
+            if (_env.IsDevelopment())
+            {
+                // Dự phòng khi demo chưa có SMTP: ghi mật khẩu vào log (chỉ môi trường Development)
+                _logger.LogWarning(ex, "[DEV] Không gửi được email. Mật khẩu tạm của {Email}: {Password}", email, password);
+            }
+            else
+            {
+                _logger.LogError(ex, "Gửi email mật khẩu đăng ký thất bại. Kiểm tra cấu hình Smtp.");
+                // Thoát mà không Commit => transaction tự rollback, tài khoản không được tạo
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    ApiResponse<object>.Fail("Không gửi được email chứa mật khẩu. Vui lòng thử đăng ký lại sau."));
+            }
+        }
+
+        await tx.CommitAsync();
+
+        return Ok(ApiResponse<object>.Ok(null, "Đăng ký thành công. Mật khẩu đã được gửi tới email của bạn."));
     }
 
     [HttpPost("login")]
@@ -75,6 +123,7 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new
         {
             token,
+            mustChangePassword = user.MustChangePassword,
             user = new UserProfileDto
             {
                 Id = user.Id,
@@ -219,6 +268,11 @@ public class AuthController : ControllerBase
         if (payload == null)
             return BadRequest(ApiResponse<object>.Fail(ResetFailMessage));
 
+        // Mật khẩu yếu -> báo lỗi ngay, CHƯA tiêu thụ OTP nên người dùng nhập lại được
+        var passwordCheck = PasswordValidator.Validate(req.NewPassword);
+        if (!passwordCheck.IsValid)
+            return BadRequest(ApiResponse<object>.Fail(passwordCheck.Message));
+
         await using var tx = await _context.Database.BeginTransactionAsync();
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == payload.UserId);
@@ -234,6 +288,7 @@ public class AuthController : ControllerBase
             return BadRequest(ApiResponse<object>.Fail(ResetFailMessage));
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+        user.MustChangePassword = false;   // người dùng đã tự chọn mật khẩu mới qua OTP
         await _context.SaveChangesAsync();
 
         // Hủy mọi mã khác còn hiệu lực của tài khoản này
