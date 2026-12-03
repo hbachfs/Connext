@@ -97,8 +97,11 @@ public class PollOptionResultDto
 
 public class MessageResponseDto : MessageSummaryDto
 {
+    public Guid ConversationId { get; set; }
     public string SenderDisplayName { get; set; } = string.Empty;
     public List<Guid> DeliveredToUserIds { get; set; } = [];
+    public List<Guid> ReadByUserIds { get; set; } = [];
+    public ConversationMediaDto? Media { get; set; }
     public Guid? ReplyToMessageId { get; set; }
     public MessageSummaryDto? ReplyToMessage { get; set; }
     public Dictionary<string, List<Guid>> Reactions { get; set; } = [];
@@ -107,6 +110,13 @@ public class MessageResponseDto : MessageSummaryDto
     public DateTime? EditedAt { get; set; }
     public List<Guid> MentionedUserIds { get; set; } = [];
     public PollResponseDto? Poll { get; set; }
+}
+
+public class MessagesReadDto
+{
+    public Guid ConversationId { get; set; }
+    public Guid ReaderId { get; set; }
+    public DateTime ReadAt { get; set; }
 }
 
 public class AddConversationMemberDto

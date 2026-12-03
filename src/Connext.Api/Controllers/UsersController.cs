@@ -15,13 +15,16 @@ public class UsersController : ControllerBase
 {
     private readonly IUserProfileService _profileService;
     private readonly IUserDirectoryService _directoryService;
+    private readonly IUserAvatarService _avatarService;
 
     public UsersController(
         IUserProfileService profileService,
-        IUserDirectoryService directoryService)
+        IUserDirectoryService directoryService,
+        IUserAvatarService avatarService)
     {
         _profileService = profileService;
         _directoryService = directoryService;
+        _avatarService = avatarService;
     }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -55,6 +58,40 @@ public class UsersController : ControllerBase
         {
             return Conflict(new { message = exception.Message });
         }
+    }
+
+    [HttpPut("me/avatar")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(UserAvatarService.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UserAvatarService.MaxRequestBytes)]
+    public async Task<IActionResult> UploadAvatar(IFormFile file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var avatarUrl = await _avatarService.UploadAsync(CurrentUserId, file, cancellationToken);
+            return avatarUrl is null ? NotFound() : Ok(new { avatarUrl });
+        }
+        catch (UserAvatarValidationException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
+    [HttpGet("{userId:guid}/avatar/{fileName}")]
+    public async Task<IActionResult> GetAvatar(
+        Guid userId,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        var avatar = await _avatarService.GetDownloadInfoAsync(userId, fileName);
+        if (avatar is null)
+            return NotFound();
+
+        Response.ContentType = avatar.ContentType;
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, no-store";
+        await _avatarService.DownloadAsync(userId, fileName, Response.Body, cancellationToken);
+        return new EmptyResult();
     }
 
     [HttpPut("me/password")]

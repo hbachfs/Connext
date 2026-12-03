@@ -91,4 +91,19 @@ public class ChatNotifier : IChatNotifier
     public Task PollVotedAsync(Guid conversationId, PollVoteUpdateDto update) =>
         _hubContext.Clients.Group(ChatHub.ConversationRoom(conversationId))
             .SendAsync("PollVoted", update);
+
+    public Task MessageSentAsync(Guid conversationId, MessageResponseDto message) =>
+        _hubContext.Clients.Group(ChatHub.ConversationRoom(conversationId))
+            .SendAsync("ReceiveMessage", message);
+
+    public Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt) =>
+        _hubContext.Clients.GroupExcept(
+                ChatHub.ConversationRoom(conversationId),
+                _connectionTracker.GetConnections(readerId))
+            .SendAsync("MessagesRead", new MessagesReadDto
+            {
+                ConversationId = conversationId,
+                ReaderId = readerId,
+                ReadAt = readAt
+            });
 }

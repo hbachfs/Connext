@@ -102,3 +102,36 @@ caller. Query parameters are `page` (default `1`), `pageSize` (default `20`,
 maximum `100`), and optional `search` (matches display names or an exact phone
 number). The response includes `items` (`id`, `displayName`, `avatarUrl`, and
 `isOnline`) plus `page`, `pageSize`, and `totalCount`.
+
+## Conversation files, avatars, and read receipts (issues #113–#115)
+
+`POST /api/conversations/{conversationId}/files` accepts a multipart `file`
+field from a conversation member. It validates the existing supported formats
+and limits (images: 15 MiB; videos/documents: 100 MiB), saves the file, creates
+an `Image` or `File` message, and returns `201 Created` with a
+`MessageResponseDto`. The response's `media` field contains the original
+filename, size, kind, and `downloadUrl`; the same message is broadcast to the
+conversation as `ReceiveMessage`.
+
+`PUT /api/users/me/avatar` accepts a multipart `file` field containing a JPG,
+PNG, GIF, or WEBP image up to 5 MiB. The server verifies the image signature,
+stores it in MinIO, updates the current user's `avatarUrl`, and returns
+`{"avatarUrl":"/api/users/{userId}/avatar/{fileName}"}`. Authenticated clients
+can load that URL; only the currently registered avatar URL is served.
+
+`POST /api/conversations/{conversationId}/read` updates the caller's read
+position and broadcasts `MessagesRead` to the other active conversation
+members. Its payload is:
+
+```json
+{
+  "conversationId": "conversation-guid",
+  "readerId": "user-guid",
+  "readAt": "2026-12-03T10:00:00Z"
+}
+```
+
+Conversation message responses include `readByUserIds`, containing members
+whose last-read position has passed that message. In a direct conversation
+this identifies whether the recipient has read the message; in a group it
+identifies each member who has.

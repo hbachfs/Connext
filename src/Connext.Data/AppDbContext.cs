@@ -99,6 +99,10 @@ public class AppDbContext : DbContext
             entity.HasIndex(message => new { message.ConversationId, message.CreatedAt });
             entity.HasOne(message => message.ReplyToMessage).WithMany()
                 .HasForeignKey(message => message.ReplyToMessageId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(message => message.MediaAsset).WithMany()
+                .HasForeignKey(message => message.MediaAssetId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(message => message.MediaAssetId).IsUnique()
+                .HasFilter("[MediaAssetId] IS NOT NULL");
         });
 
         modelBuilder.Entity<MessageReaction>(entity =>

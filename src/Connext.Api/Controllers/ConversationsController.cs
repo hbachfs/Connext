@@ -230,7 +230,7 @@ public class ConversationsController : ControllerBase
         {
             var uploaded = await _fileService.UploadAsync(
                 CurrentUserId, conversationId, file, cancellationToken);
-            return Created(uploaded.DownloadUrl, uploaded);
+            return Created(uploaded.Media?.DownloadUrl, uploaded);
         }
         catch (ConversationFileValidationException exception)
         {
