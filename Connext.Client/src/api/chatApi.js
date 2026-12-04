@@ -11,14 +11,23 @@ export async function getConversations() {
   return expectArrayResponse(data, '/Conversations').map(mapConversation).filter(Boolean);
 }
 
-// GET /api/Conversations/{conversationId}/messages?pageSize=50
-// Backend chưa hỗ trợ cursor; chỉ tải một trang và không giả lập phân trang.
-export async function getMessages(convId, pageSize = 20) {
+// GET /api/Conversations/{conversationId}/messages?pageSize=20&before={messageId}
+// BE mới trả { items, hasMore, nextCursor } (items xếp cũ → mới); BE cũ trả thẳng một mảng.
+// Nhận cả hai dạng và luôn trả về { items, hasMore, nextCursor }.
+export async function getMessages(convId, pageSize = 20, before = null) {
   const params = { pageSize };
+  if (before != null) params.before = before;
   const { data } = await axiosClient.get(`/Conversations/${convId}/messages`, { params });
-  return expectArrayResponse(data, '/Conversations/{id}/messages')
+  const page = Array.isArray(data) ? null : data;
+  const items = expectArrayResponse(page ? page.items : data, '/Conversations/{id}/messages')
     .map((message) => mapMessage(message, convId))
     .filter(Boolean);
+  return {
+    items,
+    // BE cũ không phân trang nên coi như đã tải hết
+    hasMore: page?.hasMore === true,
+    nextCursor: page?.nextCursor ?? items[0]?.id ?? null,
+  };
 }
 
 // POST /api/Conversations/{conversationId}/files (multipart/form-data, field: file)

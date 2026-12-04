@@ -1,6 +1,6 @@
-// Bật true khi đã nối xong API đăng nhập: chưa có token thì các trang trong app sẽ bị đẩy về /login.
-// Để false để xem giao diện tự do (giống bản HTML cũ).
-export const REQUIRE_AUTH = false;
+// Chưa có token thì các trang trong app sẽ bị đẩy về /login.
+// Chỉ tạm đặt false khi muốn xem giao diện mà không đăng nhập; không deploy bản false.
+export const REQUIRE_AUTH = true;
 
 export const ENABLE_IMAGE_COMPRESSION = true;
 

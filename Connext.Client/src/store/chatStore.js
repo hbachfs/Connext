@@ -192,9 +192,10 @@ export const useChatStore = create((set, get) => ({
     const wasFirstLoad = oldestId === null;
     set({ isLoading: true, messagesError: null, loadStatus: wasFirstLoad ? null : 'loading' });
 
-    let list;
+    let page;
     try {
-      list = (await chatApi.getMessages(currentConvId, PAGE_SIZE)) ?? [];
+      // Lần đầu chưa có mốc; các lần sau lấy những tin cũ hơn tin cũ nhất đang có
+      page = await chatApi.getMessages(currentConvId, PAGE_SIZE, wasFirstLoad ? null : oldestId);
     } catch (err) {
       if (token === loadToken) {
         set({
@@ -207,6 +208,7 @@ export const useChatStore = create((set, get) => ({
       return;
     }
     if (token !== loadToken) return;
+    const list = page?.items ?? [];
 
     set((s) => {
       const existingIds = new Set(s.messages.map((m) => String(m.id)));
@@ -222,8 +224,8 @@ export const useChatStore = create((set, get) => ({
       }
       return {
         messages,
-        oldestId: list.length > 0 ? list[0].id : s.oldestId,
-        hasMore: false,
+        oldestId: page?.nextCursor ?? s.oldestId,
+        hasMore: page?.hasMore === true,
         isLoading: false,
         messagesError: null,
         loadStatus: null,
@@ -242,11 +244,11 @@ export const useChatStore = create((set, get) => ({
     const token = ++loadToken;
     set({ isLoading: true, messagesError: null });
     try {
-      const loaded = await chatApi.getMessages(convId, PAGE_SIZE);
+      const page = await chatApi.getMessages(convId, PAGE_SIZE);
       if (token !== loadToken || !sameId(get().currentConvId, convId)) return;
       set((s) => {
         const hiddenIds = s.hiddenMessagesByConv[String(convId)] ?? [];
-        const visibleLoaded = loaded.filter(
+        const visibleLoaded = page.items.filter(
           (message) => !hiddenIds.some((id) => sameId(id, message.id)),
         );
         const serverIds = new Set(visibleLoaded.map((message) => String(message.id)));
@@ -256,8 +258,8 @@ export const useChatStore = create((set, get) => ({
         );
         return {
           messages: [...visibleLoaded, ...pending],
-          oldestId: visibleLoaded[0]?.id ?? null,
-          hasMore: false,
+          oldestId: page.nextCursor,
+          hasMore: page.hasMore,
           isLoading: false,
           messagesError: null,
         };
