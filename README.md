@@ -292,5 +292,7 @@ Workflow `.github/workflows/ci.yml` chạy trên mọi PR vào `develop` và `ma
 
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi tạo Pull Request đầu tiên.
 
-Seed **không** tự chạy. Bật bằng cờ `Seed__Enabled=true` (hoặc `"Seed": { "Enabled": true }`),
-ở máy dev hay server demo. Chạy lặp không tạo trùng. **Không bật ở production.**
+## Dữ liệu demo và migration khi khởi động
+
+- **Migration:** chạy tự động ở môi trường Development. Ở server, đặt `DATABASE_AUTO_MIGRATE=true` trong `.env` (hoặc `PROD_ENV_FILE`) để API tự chạy migration khi khởi động. Nên sao lưu DB trước.
+- **Dữ liệu demo:** mặc định tắt. Đặt `SEED_ENABLED=true` để tạo 6 tài khoản mẫu (mật khẩu `Demo@123`), 1 hội thoại riêng, 1 nhóm và tin nhắn mẫu. Chạy lặp không tạo trùng. Chỉ bật cho máy dev hoặc server demo, tắt sau khi demo xong.

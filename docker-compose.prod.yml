@@ -16,6 +16,8 @@ services:
   api:
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
+      - Database__AutoMigrate=${DATABASE_AUTO_MIGRATE:-false}
+      - Seed__Enabled=${SEED_ENABLED:-false}
       - Smtp__Host=${SMTP_HOST:-smtp.gmail.com}
       - Smtp__Port=${SMTP_PORT:-587}
       - Smtp__EnableSsl=${SMTP_ENABLE_SSL:-true}

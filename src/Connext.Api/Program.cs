@@ -74,20 +74,32 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// ===== Controllers & Swagger =====
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+var app = builder.Build();
 
-var app = builder.Build();   // THÊM: bắt buộc phải có trước mọi chỗ dùng `app`
-
-// ===== Migrate (Development) + Seed (chỉ khi bật cờ Seed:Enabled) =====
+// ===== Migrate + Seed khi khởi động =====
+// Migrate: luôn chạy ở Development; ở môi trường khác chỉ chạy khi Database:AutoMigrate=true.
+// Seed: chỉ chạy khi Seed:Enabled=true (dữ liệu demo, chạy lặp không tạo trùng).
 var seedEnabled = app.Configuration.GetValue<bool>("Seed:Enabled");
-if (app.Environment.IsDevelopment())
+var autoMigrate = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:AutoMigrate");
+if (autoMigrate || seedEnabled)
 {
     using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
+    var startupLogger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (autoMigrate)
+            await db.Database.MigrateAsync();
+        if (seedEnabled)
+            await DevelopmentDataSeeder.SeedAsync(
+                db,
+                scope.ServiceProvider.GetRequiredService<IFileStorage>(),
+                startupLogger);
+    }
+    catch (Exception ex)
+    {
+        startupLogger.LogError(ex, "Lỗi khi migrate hoặc seed dữ liệu lúc khởi động.");
+    }
 }
 
 // ===== HTTP Pipeline =====

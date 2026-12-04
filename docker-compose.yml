@@ -123,6 +123,8 @@ services:
       - "5232:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
+      - Database__AutoMigrate=${DATABASE_AUTO_MIGRATE:-false}
+      - Seed__Enabled=${SEED_ENABLED:-false}
       - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=ConnextDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True;
       - Redis__Configuration=redis:6379,password=${REDIS_PASSWORD}
       - JwtSettings__SecretKey=${JWT_SECRET_KEY:?Hãy đặt JWT_SECRET_KEY trong file .env}
