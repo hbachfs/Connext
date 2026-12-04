@@ -119,6 +119,13 @@ public class MessagesReadDto
     public DateTime ReadAt { get; set; }
 }
 
+public class MessagePageDto
+{
+    public List<MessageResponseDto> Items { get; set; } = [];
+    public bool HasMore { get; set; }
+    public Guid? NextCursor { get; set; }
+}
+
 public class AddConversationMemberDto
 {
     [Required]
