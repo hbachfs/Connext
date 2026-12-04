@@ -48,7 +48,7 @@ và một ca kiểm tra lỗi.
 
 Các mục 5.1–5.4 được kiểm thử trên nhánh `develop` tại commit `ecadedc`, đã tích hợp [PR #110](https://github.com/hbachfs/Connext/pull/110). Các bảng dưới đây mô tả kết quả mong đợi. Xem [báo cáo BE1](qa2-issue-104-be1-results.md) để đối chiếu kết quả thực tế.
 
-Các mục 5.5–5.8 giữ tiêu chí nghiệp vụ dự kiến. Xác nhận endpoint, request, status và các luồng bị ảnh hưởng theo PR triển khai #95–#96 trước khi viết assertion.
+Các mục 5.5–5.8 đã đối chiếu với mã nguồn `develop` tại commit `2079bd9` (PR #116 và #118). Các ca được triển khai trong [collection BE2](../tests/qa2-smoke/qa2-be2.postman_collection.json).
 
 ### 5.1. Chính sách mật khẩu - Yêu cầu 2
 
@@ -102,35 +102,34 @@ Chạy cùng bộ dữ liệu cho cả hai luồng để kiểm tra tính nhất
 
 | Test ID | Nội dung | Kết quả mong đợi |
 | --- | --- | --- |
-| TC_REMOVE_01 | Owner xóa thành viên | Thành công |
-| TC_REMOVE_02 | Thành viên thường xóa người khác | HTTP 403 |
+| TC_REMOVE_01 | Owner xóa thành viên | HTTP 204, thành viên mất quyền đọc tin nhắn (404) và nhóm biến mất khỏi danh sách của người đó. |
+| TC_REMOVE_02 | Thành viên thường xóa người khác | HTTP 403, người bị nhắm tới vẫn đọc được nhóm. |
 
 ### 5.6. Thêm thành viên nhóm - Yêu cầu 16
 
 | Test ID | Nội dung | Kết quả mong đợi |
 | --- | --- | --- |
-| TC_ADD_01 | Owner thêm thành viên hợp lệ | Thành công |
-| TC_ADD_02 | Thành viên thường thêm người khác | HTTP 403 |
-| TC_ADD_03 | Owner thêm người chưa kết bạn và không có quan hệ chặn (#95, #96) | Thêm thành công và danh sách thành viên có ID người vừa được thêm. |
+| TC_ADD_01 | Owner thêm thành viên hợp lệ đã kết bạn | HTTP 204, người vừa thêm thấy nhóm và đọc được lịch sử (200). |
+| TC_ADD_02 | Thành viên thường thêm người khác | HTTP 403, người được nhắm tới vẫn không đọc được nhóm (404). |
+| TC_ADD_03 | Owner thêm người chưa kết bạn và không có quan hệ chặn (#95, #96) | HTTP 204, nhóm xuất hiện trong danh sách của người vừa thêm và họ đọc được lịch sử (200). |
 
 ### 5.7. Giải tán nhóm - Yêu cầu 17
 
 | Test ID | Nội dung | Kết quả mong đợi |
 | --- | --- | --- |
-| TC_DISSOLVE_01 | Owner giải tán nhóm | Thành công |
-| TC_DISSOLVE_02 | Thành viên thường giải tán nhóm | HTTP 403 |
-| TC_DISSOLVE_03 | Truy cập nhóm đã giải tán | Không còn truy cập được |
+| TC_DISSOLVE_01 | Owner giải tán nhóm có tin nhắn bình chọn | HTTP 204. |
+| TC_DISSOLVE_02 | Thành viên thường giải tán nhóm | HTTP 403, nhóm vẫn truy cập được. |
+| TC_DISSOLVE_03 | Truy cập nhóm đã giải tán | Nhóm biến mất khỏi danh sách của các thành viên còn lại. Lịch sử, bình chọn và giải tán lại trả 404. |
 
-Kiểm tra dữ liệu liên quan và sự kiện SignalR
-sau khi giải tán nhóm.
+Kiểm tra dữ liệu thực và thông báo SignalR ở mức service/notifier bằng các unit test hiện có trong `ConversationServiceTests` và `ConnectionTrackerTests`. Workflow xuất kết quả TRX riêng. Kiểm tra POST/GET/DELETE bằng Postman trên API và SQL Server thật.
 
 ### 5.8. Tạo chat riêng khi chưa kết bạn - Issue #95
 
-`TC_ADD_03` đã kiểm tra yêu cầu bỏ điều kiện kết bạn khi thêm thành viên nhóm. Ca dưới đây bao phủ luồng chat riêng đã nêu trong kế hoạch hồi quy.
+`TC_ADD_03` bao phủ yêu cầu bỏ điều kiện kết bạn khi thêm thành viên nhóm. Ca dưới đây bao phủ luồng chat riêng đã nêu trong kế hoạch hồi quy.
 
 | Test ID | Nội dung | Kết quả mong đợi |
 | --- | --- | --- |
-| TC_DIRECT_01 | Tài khoản A tạo chat riêng với tài khoản B. Hai tài khoản chưa kết bạn, không chặn nhau và chưa có chat riêng với nhau. | Tạo chat riêng thành công. Xác minh cuộc hội thoại có đúng hai người tham gia theo cách được hỗ trợ trong API khi BE2 cập nhật. |
+| TC_DIRECT_01 | Tài khoản A tạo chat riêng với tài khoản B. Hai tài khoản chưa kết bạn, không chặn nhau và chưa có chat riêng với nhau. | HTTP 200, hội thoại xuất hiện trong danh sách của A và B với tên đối phương. C không có quyền nhìn thấy hội thoại. |
 
 ## 6. Tổng hợp số lượng test case
 
@@ -191,7 +190,7 @@ Workflow dùng Mailpit trên runner để nhận mật khẩu tạm và OTP củ
 - Nhánh: `qa/qa2-api-testing-104`.
 - Bản ban đầu có 28 ca. Bản cập nhật bổ sung `TC_DIRECT_01`, nâng tổng số lên 29.
 - BE1 (#91–#94): 20/20 ca PASS trên Postman local. Kết quả GitHub Actions được ghi nhận riêng.
-- BE2 (#95–#96): 9 ca ở trạng thái `NOT RUN`.
+- BE2 (#95–#96): 9 ca đã được tự động hóa theo PR #116 và #118. Trạng thái kiểm thử trên Backend thật được cập nhật trong [báo cáo BE2](qa2-issue-104-be2-results.md).
 
 Danh sách test có thể được mở rộng khi phát hiện
 thêm các trường hợp biên hoặc lỗi nghiệp vụ.
