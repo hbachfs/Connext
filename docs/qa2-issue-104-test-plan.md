@@ -190,7 +190,8 @@ Workflow dùng Mailpit trên runner để nhận mật khẩu tạm và OTP củ
 - Nhánh: `qa/qa2-api-testing-104`.
 - Bản ban đầu có 28 ca. Bản cập nhật bổ sung `TC_DIRECT_01`, nâng tổng số lên 29.
 - BE1 (#91–#94): 20/20 ca PASS trên Postman local. Kết quả GitHub Actions được ghi nhận riêng.
-- BE2 (#95–#96): 9 ca đã được tự động hóa theo PR #116 và #118. Trạng thái kiểm thử trên Backend thật được cập nhật trong [báo cáo BE2](qa2-issue-104-be2-results.md).
+- BE2 (#95–#96) đạt 9/9 ca trên backend CI. Xem [báo cáo BE2](qa2-issue-104-be2-results.md).
+- Tổng cộng 29/29 ca PASS. Cả hai collection BE1 và BE2 đều chạy thành công trong [GitHub Actions #27](https://github.com/hbachfs/Connext/actions/runs/47342961469).
 
 Danh sách test có thể được mở rộng khi phát hiện
 thêm các trường hợp biên hoặc lỗi nghiệp vụ.

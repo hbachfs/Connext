@@ -7,19 +7,19 @@
 
 ## Kết quả kiểm thử trên Backend
 
-Trạng thái hiện tại: **9 ca NOT RUN trên API thật**. Newman và Postman CLI đã chạy bộ test trên API mô phỏng với 80 request, 137 assertion và 0 lỗi. Một lần chạy mô phỏng với quy tắc owner bị phá vỡ cũng đã phát hiện lỗi phân quyền. Kết quả thực tế được xác định sau khi workflow chạy trên Backend và SQL Server kiểm thử.
+**9/9 ca BE2 PASS trên backend kiểm thử** ngày 04/12/2026 tại commit `952509e`. Postman CLI đã chạy collection BE2 gồm 80 request và 137 assertion. Bộ smoke, bộ BE1 và bước kiểm thử hồi quy .NET cũng thành công. Báo cáo của lượt chạy được lưu trong artifact `qa2-smoke-test-results`. [GitHub Actions #27](https://github.com/hbachfs/Connext/actions/runs/47342961469).
 
 | Mã ca | Kịch bản | HTTP mong đợi và kiểm tra trạng thái | Kết quả API thật |
 | --- | --- | --- | --- |
-| TC_DIRECT_01 | A tạo chat riêng với B khi chưa kết bạn | 200. A và B nhìn thấy cùng ID hội thoại, C không nhìn thấy. | NOT RUN |
-| TC_ADD_01 | Owner thêm bạn bè D vào nhóm | 204. D nhìn thấy nhóm và đọc được tin nhắn (200). | NOT RUN |
-| TC_ADD_02 | Thành viên thường B thêm D | 403. D vẫn bị từ chối đọc nhóm (404). | NOT RUN |
-| TC_ADD_03 | Owner thêm tài khoản E chưa kết bạn | 204. E nhìn thấy nhóm và đọc được tin nhắn (200). | NOT RUN |
-| TC_REMOVE_01 | Owner xóa thành viên D | 204. Nhóm biến mất khỏi danh sách D, đọc tin nhắn trả 404. | NOT RUN |
-| TC_REMOVE_02 | Thành viên thường B xóa D | 403. D vẫn đọc được nhóm (200). | NOT RUN |
-| TC_DISSOLVE_01 | Owner giải tán nhóm có tin nhắn bình chọn | 204. | NOT RUN |
-| TC_DISSOLVE_02 | Thành viên thường B giải tán nhóm | 403. B vẫn đọc được nhóm (200). | NOT RUN |
-| TC_DISSOLVE_03 | Truy cập nhóm sau khi giải tán | Danh sách A, B, C, E không còn nhóm. GET tin nhắn, GET bình chọn và DELETE lại trả 404. | NOT RUN |
+| TC_DIRECT_01 | A tạo chat riêng với B khi chưa kết bạn | 200. A và B nhìn thấy cùng ID hội thoại, C không nhìn thấy. | PASS |
+| TC_ADD_01 | Owner thêm bạn bè D vào nhóm | 204. D nhìn thấy nhóm và đọc được tin nhắn (200). | PASS |
+| TC_ADD_02 | Thành viên thường B thêm D | 403. D vẫn bị từ chối đọc nhóm (404). | PASS |
+| TC_ADD_03 | Owner thêm tài khoản E chưa kết bạn | 204. E nhìn thấy nhóm và đọc được tin nhắn (200). | PASS |
+| TC_REMOVE_01 | Owner xóa thành viên D | 204. Nhóm biến mất khỏi danh sách D, đọc tin nhắn trả 404. | PASS |
+| TC_REMOVE_02 | Thành viên thường B xóa D | 403. D vẫn đọc được nhóm (200). | PASS |
+| TC_DISSOLVE_01 | Owner giải tán nhóm có tin nhắn bình chọn | 204. | PASS |
+| TC_DISSOLVE_02 | Thành viên thường B giải tán nhóm | 403. B vẫn đọc được nhóm (200). | PASS |
+| TC_DISSOLVE_03 | Truy cập nhóm sau khi giải tán | Danh sách A, B, C, E không còn nhóm. GET tin nhắn, GET bình chọn và DELETE lại trả 404. | PASS |
 
 ## Bổ sung kiểm thử hồi quy
 

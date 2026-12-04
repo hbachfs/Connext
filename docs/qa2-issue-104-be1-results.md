@@ -67,6 +67,5 @@ GitHub Actions tự khởi động SQL Server, Redis và Mailpit rồi chạy ha
 
 ## Theo dõi sau đợt kiểm thử BE1
 
-- #95–#96: 9 ca vẫn ở trạng thái `NOT RUN`, gồm `TC_DIRECT_01`, `TC_ADD_01`–`TC_ADD_03`, `TC_REMOVE_01`–`TC_REMOVE_02` và `TC_DISSOLVE_01`–`TC_DISSOLVE_03`.
-- Theo dõi kết quả GitHub Actions của nhánh QA2.
+- Ngày 04/12/2026, cả hai collection BE1 và BE2 đều chạy thành công trong [GitHub Actions #27](https://github.com/hbachfs/Connext/actions/runs/47342961469). Kết quả của 9 ca thuộc #95–#96 được ghi trong [báo cáo BE2](qa2-issue-104-be2-results.md).
 - Tài liệu tham chiếu: [Issue #104](https://github.com/hbachfs/Connext/issues/104) và [PR #110](https://github.com/hbachfs/Connext/pull/110).
