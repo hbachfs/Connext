@@ -73,6 +73,30 @@ option IDs. `myVoteOptionId` is excluded from that group broadcast because it is
 caller-specific; the voter receives it in the HTTP response, and clients can
 refresh it with the GET endpoint.
 
+## Conversations: membership, deletion, and message history (issues #95-#97)
+
+Friendship is not required to open a direct chat or add an existing user to a
+group. A block in either direction still prevents both operations. New group
+creation still requires at least three members including the creator.
+
+Only the group creator/owner can add or remove members, or delete the group.
+`DELETE /api/conversations/{conversationId}` removes the group and its messages,
+media metadata, and members, then sends `ConversationRemoved` to every former
+member. Non-owners receive `403 Forbidden`. The existing SignalR removal event
+also removes active connections from the conversation room.
+
+`GET /api/conversations/{conversationId}/messages?pageSize=10` returns
+`{ "items": [...], "hasMore": true, "nextCursor": "<message-guid>" }`.
+`pageSize` is 1–50. The first request returns the newest messages; pass the
+returned cursor as `before` to fetch the next older page:
+`GET /api/conversations/{conversationId}/messages?pageSize=10&before=<message-guid>`.
+Messages in each page are ordered oldest-to-newest for display. The cursor is
+the oldest item in that page; `nextCursor` is null when `hasMore` is false.
+
+In Development, the API idempotently seeds six demo accounts, relationships,
+two conversations with 30 messages each, and a sample image and text file in
+the private MinIO bucket. See the README for account credentials and setup.
+
 ## Registration, user directory, and password policy (issues #91-#94)
 
 `POST /api/auth/register` requires an email, phone number, and display name; it
@@ -102,3 +126,36 @@ caller. Query parameters are `page` (default `1`), `pageSize` (default `20`,
 maximum `100`), and optional `search` (matches display names or an exact phone
 number). The response includes `items` (`id`, `displayName`, `avatarUrl`, and
 `isOnline`) plus `page`, `pageSize`, and `totalCount`.
+
+## Conversation files, avatars, and read receipts (issues #113–#115)
+
+`POST /api/conversations/{conversationId}/files` accepts a multipart `file`
+field from a conversation member. It validates the existing supported formats
+and limits (images: 15 MiB; videos/documents: 100 MiB), saves the file, creates
+an `Image` or `File` message, and returns `201 Created` with a
+`MessageResponseDto`. The response's `media` field contains the original
+filename, size, kind, and `downloadUrl`; the same message is broadcast to the
+conversation as `ReceiveMessage`.
+
+`PUT /api/users/me/avatar` accepts a multipart `file` field containing a JPG,
+PNG, GIF, or WEBP image up to 5 MiB. The server verifies the image signature,
+stores it in MinIO, updates the current user's `avatarUrl`, and returns
+`{"avatarUrl":"/api/users/{userId}/avatar/{fileName}"}`. Authenticated clients
+can load that URL; only the currently registered avatar URL is served.
+
+`POST /api/conversations/{conversationId}/read` updates the caller's read
+position and broadcasts `MessagesRead` to the other active conversation
+members. Its payload is:
+
+```json
+{
+  "conversationId": "conversation-guid",
+  "readerId": "user-guid",
+  "readAt": "2026-12-03T10:00:00Z"
+}
+```
+
+Conversation message responses include `readByUserIds`, containing members
+whose last-read position has passed that message. In a direct conversation
+this identifies whether the recipient has read the message; in a group it
+identifies each member who has.

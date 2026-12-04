@@ -20,14 +20,19 @@ public class ConversationFileService : IConversationFileService
 
     private readonly AppDbContext _context;
     private readonly IFileStorage _fileStorage;
+    private readonly IChatNotifier _chatNotifier;
 
-    public ConversationFileService(AppDbContext context, IFileStorage fileStorage)
+    public ConversationFileService(
+        AppDbContext context,
+        IFileStorage fileStorage,
+        IChatNotifier chatNotifier)
     {
         _context = context;
         _fileStorage = fileStorage;
+        _chatNotifier = chatNotifier;
     }
 
-    public async Task<ConversationMediaDto> UploadAsync(
+    public async Task<MessageResponseDto> UploadAsync(
         Guid userId,
         Guid conversationId,
         IFormFile file,
@@ -70,9 +75,20 @@ public class ConversationFileService : IConversationFileService
             Size = file.Length,
             CreatedAt = DateTime.UtcNow
         };
+        var message = new Message
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversationId,
+            SenderId = userId,
+            Content = safeFileName,
+            Type = kind == MediaKind.Image ? MessageType.Image : MessageType.File,
+            MediaAssetId = asset.Id,
+            CreatedAt = asset.CreatedAt
+        };
         try
         {
             _context.MediaAssets.Add(asset);
+            _context.Messages.Add(message);
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException)
@@ -81,7 +97,20 @@ public class ConversationFileService : IConversationFileService
             throw;
         }
 
-        return ToDto(asset);
+        await _context.Entry(message).Reference(item => item.Sender).LoadAsync(cancellationToken);
+        var response = new MessageResponseDto
+        {
+            Id = message.Id,
+            ConversationId = message.ConversationId,
+            SenderId = message.SenderId,
+            SenderDisplayName = message.Sender.DisplayName,
+            Content = message.Content,
+            Type = message.Type,
+            CreatedAt = message.CreatedAt,
+            Media = ToDto(asset)
+        };
+        await _chatNotifier.MessageSentAsync(conversationId, response);
+        return response;
     }
 
     public async Task<List<ConversationMediaDto>> GetMediaAsync(

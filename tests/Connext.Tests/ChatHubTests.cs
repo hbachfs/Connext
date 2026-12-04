@@ -302,5 +302,13 @@ public class ChatHubTests
             Guid conversationId,
             Connext.Shared.DTOs.Conversations.PollVoteUpdateDto update) =>
             Task.CompletedTask;
+
+        public Task MessageSentAsync(
+            Guid conversationId,
+            Connext.Shared.DTOs.Conversations.MessageResponseDto message) =>
+            Task.CompletedTask;
+
+        public Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt) =>
+            Task.CompletedTask;
     }
 }

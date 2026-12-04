@@ -14,7 +14,7 @@ public class ConversationServiceTests
             .Options);
 
     [Fact]
-    public async Task CreateGroupAsync_RequiresThreeMembersAndFriends()
+    public async Task CreateGroupAsync_RequiresThreeMembersAndAllowsNonFriends()
     {
         using var context = CreateDbContext();
         var creator = CreateUser("Creator");
@@ -33,17 +33,112 @@ public class ConversationServiceTests
             new CreateGroupConversationDto { Name = "Too small", MemberIds = [firstFriend.Id] }));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateGroupAsync(
             creator.Id,
-            new CreateGroupConversationDto { Name = "Not friends", MemberIds = [firstFriend.Id, outsider.Id] }));
+            new CreateGroupConversationDto { Name = "Too small", MemberIds = [outsider.Id] }));
 
         var group = await service.CreateGroupAsync(creator.Id, new CreateGroupConversationDto
         {
             Name = "Team",
-            MemberIds = [firstFriend.Id, secondFriend.Id]
+            MemberIds = [firstFriend.Id, outsider.Id]
         });
 
         Assert.True(group.IsGroup);
         Assert.Equal("Team", group.Name);
         Assert.Equal(3, await context.ConversationMembers.CountAsync(member => member.ConversationId == group.Id));
+
+        context.UserBlocks.Add(new UserBlock { BlockerId = creator.Id, BlockedUserId = secondFriend.Id });
+        await context.SaveChangesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateGroupAsync(
+            creator.Id,
+            new CreateGroupConversationDto { Name = "Blocked", MemberIds = [firstFriend.Id, secondFriend.Id] }));
+    }
+
+    [Fact]
+    public async Task MarkReadAsync_UpdatesReadStateAndNotifiesMembers()
+    {
+        using var context = CreateDbContext();
+        var sender = CreateUser("Sender");
+        var reader = CreateUser("Reader");
+        var conversationId = Guid.NewGuid();
+        var createdAt = DateTime.UtcNow.AddMinutes(-2);
+        context.Users.AddRange(sender, reader);
+        context.Conversations.Add(new Conversation { Id = conversationId, CreatedById = sender.Id });
+        context.ConversationMembers.AddRange(
+            new ConversationMember
+            {
+                ConversationId = conversationId,
+                UserId = sender.Id,
+                JoinedAt = createdAt.AddMinutes(-1)
+            },
+            new ConversationMember
+            {
+                ConversationId = conversationId,
+                UserId = reader.Id,
+                JoinedAt = createdAt.AddMinutes(-1)
+            });
+        context.Messages.Add(new Message
+        {
+            ConversationId = conversationId,
+            SenderId = sender.Id,
+            Content = "Earlier message",
+            Type = MessageType.Text,
+            CreatedAt = createdAt
+        });
+        await context.SaveChangesAsync();
+        var notifier = new TestChatNotifier();
+        var service = new ConversationService(context, notifier);
+
+        await service.MarkReadAsync(reader.Id, conversationId);
+        var messages = await service.GetMessagesAsync(reader.Id, conversationId, 50);
+
+        Assert.Contains(reader.Id, Assert.Single(messages).ReadByUserIds);
+        var readEvent = Assert.Single(notifier.ReadEvents);
+        Assert.Equal(conversationId, readEvent.ConversationId);
+        Assert.Equal(reader.Id, readEvent.ReaderId);
+        Assert.Equal(context.ConversationMembers.Single(member =>
+            member.ConversationId == conversationId && member.UserId == reader.Id).LastReadAt,
+            readEvent.ReadAt);
+    }
+
+    [Fact]
+    public async Task MarkReadAsync_TracksEachReaderInGroupMessages()
+    {
+        using var context = CreateDbContext();
+        var sender = CreateUser("Sender");
+        var firstReader = CreateUser("First reader");
+        var secondReader = CreateUser("Second reader");
+        var conversationId = Guid.NewGuid();
+        var createdAt = DateTime.UtcNow.AddMinutes(-2);
+        context.Users.AddRange(sender, firstReader, secondReader);
+        context.Conversations.Add(new Conversation
+        {
+            Id = conversationId,
+            CreatedById = sender.Id,
+            IsGroup = true
+        });
+        context.ConversationMembers.AddRange(
+            new ConversationMember { ConversationId = conversationId, UserId = sender.Id, JoinedAt = createdAt.AddMinutes(-1) },
+            new ConversationMember { ConversationId = conversationId, UserId = firstReader.Id, JoinedAt = createdAt.AddMinutes(-1) },
+            new ConversationMember { ConversationId = conversationId, UserId = secondReader.Id, JoinedAt = createdAt.AddMinutes(-1) });
+        context.Messages.Add(new Message
+        {
+            ConversationId = conversationId,
+            SenderId = sender.Id,
+            Content = "Group message",
+            Type = MessageType.Text,
+            CreatedAt = createdAt
+        });
+        await context.SaveChangesAsync();
+        var notifier = new TestChatNotifier();
+        var service = new ConversationService(context, notifier);
+
+        await service.MarkReadAsync(firstReader.Id, conversationId);
+        await service.MarkReadAsync(secondReader.Id, conversationId);
+        var message = Assert.Single(await service.GetMessagesAsync(sender.Id, conversationId, 50));
+
+        Assert.Equal(
+            new HashSet<Guid> { firstReader.Id, secondReader.Id },
+            message.ReadByUserIds.ToHashSet());
+        Assert.Equal(2, notifier.ReadEvents.Count);
     }
 
     [Fact]
@@ -185,7 +280,7 @@ public class ConversationServiceTests
     }
 
     [Fact]
-    public async Task AddMemberAsync_RejectsNonAdminMembers()
+    public async Task AddMemberAsync_OnlyOwnerCanAddMembersEvenIfAnotherMemberIsAdmin()
     {
         using var context = CreateDbContext();
         var creator = CreateUser("Creator");
@@ -204,8 +299,9 @@ public class ConversationServiceTests
             Name = "Team",
             MemberIds = [firstFriend.Id, secondFriend.Id]
         });
+        await service.ChangeMemberRoleAsync(creator.Id, group.Id, firstFriend.Id, "Admin");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.AddMemberAsync(firstFriend.Id, group.Id, newFriend.Id));
 
         Assert.False(await context.ConversationMembers.AnyAsync(member =>
@@ -213,7 +309,7 @@ public class ConversationServiceTests
     }
 
     [Fact]
-    public async Task AddMemberAsync_RejectsNonFriendsAndBlockedFriends()
+    public async Task AddMemberAsync_AllowsNonFriendsButRejectsBlockedUsers()
     {
         using var context = CreateDbContext();
         var creator = CreateUser("Creator");
@@ -235,11 +331,10 @@ public class ConversationServiceTests
             MemberIds = [firstFriend.Id, secondFriend.Id]
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.AddMemberAsync(creator.Id, group.Id, outsider.Id));
+        await service.AddMemberAsync(creator.Id, group.Id, outsider.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AddMemberAsync(creator.Id, group.Id, newFriend.Id));
-        Assert.Equal(3, await context.ConversationMembers.CountAsync(member =>
+        Assert.Equal(4, await context.ConversationMembers.CountAsync(member =>
             member.ConversationId == group.Id));
     }
 
@@ -265,9 +360,9 @@ public class ConversationServiceTests
             MemberIds = [firstFriend.Id, secondFriend.Id, thirdFriend.Id]
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.RemoveMemberAsync(firstFriend.Id, group.Id, secondFriend.Id));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.RemoveMemberAsync(outsider.Id, group.Id, secondFriend.Id));
         Assert.True(await context.ConversationMembers.AnyAsync(member =>
             member.ConversationId == group.Id && member.UserId == secondFriend.Id));
@@ -492,7 +587,7 @@ public class ConversationServiceTests
     }
 
     [Fact]
-    public async Task CreateDirectAsync_RejectsOutsidersAndBlockedFriends()
+    public async Task CreateDirectAsync_AllowsNonFriendsAndRejectsBlockedUsers()
     {
         using var context = CreateDbContext();
         var sender = CreateUser("Sender");
@@ -503,11 +598,132 @@ public class ConversationServiceTests
         await context.SaveChangesAsync();
         var service = new ConversationService(context, new TestChatNotifier());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateDirectAsync(sender.Id, outsider.Id));
+        var direct = await service.CreateDirectAsync(sender.Id, outsider.Id);
+        Assert.False(direct.IsGroup);
+        Assert.Equal(2, await context.ConversationMembers.CountAsync(member => member.ConversationId == direct.Id));
         context.UserBlocks.Add(new UserBlock { BlockerId = friend.Id, BlockedUserId = sender.Id });
         await context.SaveChangesAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateDirectAsync(sender.Id, friend.Id));
-        Assert.Empty(await context.Conversations.ToListAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateDirectAsync(sender.Id, Guid.NewGuid()));
+        Assert.Single(await context.Conversations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task GetMessagePageAsync_ReturnsStableCursorPagesWithoutDuplicates()
+    {
+        using var context = CreateDbContext();
+        var sender = CreateUser("Sender");
+        var recipient = CreateUser("Recipient");
+        context.Users.AddRange(sender, recipient);
+        var conversation = new Conversation { Id = Guid.NewGuid(), CreatedById = sender.Id };
+        context.Conversations.Add(conversation);
+        context.ConversationMembers.AddRange(
+            new ConversationMember { ConversationId = conversation.Id, UserId = sender.Id },
+            new ConversationMember { ConversationId = conversation.Id, UserId = recipient.Id });
+        var start = DateTime.UtcNow.AddDays(-1);
+        context.Messages.AddRange(Enumerable.Range(0, 105).Select(index => new Message
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = conversation.Id,
+            SenderId = sender.Id,
+            Content = $"Message {index}",
+            Type = MessageType.Text,
+            CreatedAt = start.AddSeconds(index)
+        }));
+        await context.SaveChangesAsync();
+        var service = new ConversationService(context, new TestChatNotifier());
+
+        var firstPage = await service.GetMessagePageAsync(sender.Id, conversation.Id, 10, null);
+        Assert.Equal(10, firstPage.Items.Count);
+        Assert.True(firstPage.HasMore);
+        Assert.Equal(firstPage.Items[0].Id, firstPage.NextCursor);
+
+        var allMessages = new List<MessageResponseDto>(firstPage.Items);
+        var cursor = firstPage.NextCursor;
+        var pageCount = 1;
+        while (cursor is not null)
+        {
+            var page = await service.GetMessagePageAsync(sender.Id, conversation.Id, 10, cursor);
+            pageCount++;
+            allMessages.AddRange(page.Items);
+            cursor = page.NextCursor;
+            Assert.Equal(page.HasMore, cursor is not null);
+        }
+
+        Assert.Equal(11, pageCount);
+        Assert.Equal(105, allMessages.Count);
+        Assert.Equal(105, allMessages.Select(message => message.Id).Distinct().Count());
+        Assert.Equal("Message 95", firstPage.Items[0].Content);
+        Assert.Equal("Message 104", firstPage.Items[^1].Content);
+        var chronologicalMessages = allMessages.OrderBy(message => message.CreatedAt).ToList();
+        Assert.Equal("Message 0", chronologicalMessages[0].Content);
+        Assert.Equal("Message 104", chronologicalMessages[^1].Content);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.GetMessagePageAsync(sender.Id, conversation.Id, 10, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task DeleteGroupAsync_DeletesGroupDataAndNotifiesAllMembers()
+    {
+        using var context = CreateDbContext();
+        var owner = CreateUser("Owner");
+        var firstMember = CreateUser("First");
+        var secondMember = CreateUser("Second");
+        var thirdMember = CreateUser("Third");
+        context.Users.AddRange(owner, firstMember, secondMember, thirdMember);
+        context.Friendships.AddRange(
+            CreateFriendship(owner, firstMember),
+            CreateFriendship(owner, secondMember),
+            CreateFriendship(owner, thirdMember));
+        await context.SaveChangesAsync();
+        var notifier = new TestChatNotifier();
+        var service = new ConversationService(context, notifier);
+        var group = await service.CreateGroupAsync(owner.Id, new CreateGroupConversationDto
+        {
+            Name = "Team",
+            MemberIds = [firstMember.Id, secondMember.Id, thirdMember.Id]
+        });
+        var message = await service.SendMessageAsync(owner.Id, new SendMessageDto
+        {
+            ConversationId = group.Id,
+            Content = "Original"
+        });
+        await service.SendMessageAsync(firstMember.Id, new SendMessageDto
+        {
+            ConversationId = group.Id,
+            Content = "Reply",
+            ReplyToMessageId = message.Id
+        });
+        context.MediaAssets.Add(new MediaAsset
+        {
+            Id = Guid.NewGuid(),
+            ConversationId = group.Id,
+            UploadedById = owner.Id,
+            ObjectKey = $"{group.Id:N}/demo.txt",
+            FileName = "demo.txt",
+            Extension = ".txt",
+            ContentType = "text/plain",
+            Kind = MediaKind.File,
+            Size = 4
+        });
+        await context.SaveChangesAsync();
+        await service.ChangeMemberRoleAsync(owner.Id, group.Id, firstMember.Id, "Admin");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.DeleteGroupAsync(firstMember.Id, group.Id));
+        Assert.True(await context.Conversations.AnyAsync(conversation => conversation.Id == group.Id));
+
+        await service.DeleteGroupAsync(owner.Id, group.Id);
+
+        Assert.False(await context.Conversations.AnyAsync(conversation => conversation.Id == group.Id));
+        Assert.False(await context.ConversationMembers.AnyAsync(member => member.ConversationId == group.Id));
+        Assert.False(await context.Messages.AnyAsync(item => item.ConversationId == group.Id));
+        Assert.False(await context.MediaAssets.AnyAsync(asset => asset.ConversationId == group.Id));
+        Assert.Equal(4, notifier.RemovedMembers.Count(item => item.ConversationId == group.Id));
+        Assert.Contains((group.Id, owner.Id), notifier.RemovedMembers);
+        Assert.Contains((group.Id, firstMember.Id), notifier.RemovedMembers);
+        Assert.Contains((group.Id, secondMember.Id), notifier.RemovedMembers);
+        Assert.Contains((group.Id, thirdMember.Id), notifier.RemovedMembers);
     }
 
     [Fact]
@@ -863,6 +1079,7 @@ public class ConversationServiceTests
         public List<(Guid ConversationId, Guid MessageId, Guid UserId, string Emoji)> RemovedReactions { get; } = [];
         public List<(Guid ConversationId, Guid MessageId, Guid UserId)> PinnedMessages { get; } = [];
         public List<(Guid ConversationId, Guid MessageId, Guid UserId)> UnpinnedMessages { get; } = [];
+        public List<MessagesReadDto> ReadEvents { get; } = [];
 
         public Task ConversationCreatedAsync(Guid userId, ConversationSummaryDto conversation)
         {
@@ -936,5 +1153,19 @@ public class ConversationServiceTests
 
         public Task PollVotedAsync(Guid conversationId, PollVoteUpdateDto update) =>
             Task.CompletedTask;
+
+        public Task MessageSentAsync(Guid conversationId, MessageResponseDto message) =>
+            Task.CompletedTask;
+
+        public Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt)
+        {
+            ReadEvents.Add(new MessagesReadDto
+            {
+                ConversationId = conversationId,
+                ReaderId = readerId,
+                ReadAt = readAt
+            });
+            return Task.CompletedTask;
+        }
     }
 }

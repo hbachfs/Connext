@@ -326,6 +326,12 @@ public class ContactServiceTests
 
         public Task PollVotedAsync(Guid conversationId, PollVoteUpdateDto update) =>
             Task.CompletedTask;
+
+        public Task MessageSentAsync(Guid conversationId, MessageResponseDto message) =>
+            Task.CompletedTask;
+
+        public Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt) =>
+            Task.CompletedTask;
     }
 
     private static Friendship CreateFriendship(User requester, User addressee, FriendshipStatus status) => new()

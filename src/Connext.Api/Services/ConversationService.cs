@@ -80,16 +80,10 @@ public class ConversationService : IConversationService
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new InvalidOperationException("Tên nhóm không được để trống.");
 
-        var friends = await _context.Friendships
-            .Where(friendship => friendship.Status == FriendshipStatus.Accepted &&
-                ((friendship.RequesterId == creatorId && memberIds.Contains(friendship.AddresseeId)) ||
-                 (friendship.AddresseeId == creatorId && memberIds.Contains(friendship.RequesterId))))
-            .Select(friendship => friendship.RequesterId == creatorId
-                ? friendship.AddresseeId
-                : friendship.RequesterId)
-            .ToListAsync();
-        if (friends.Count != memberIds.Count || await HasBlockedPairAsync(creatorId, memberIds))
-            throw new InvalidOperationException("Chỉ có thể thêm người dùng đã là bạn và chưa bị chặn.");
+        if (await _context.Users.CountAsync(user => memberIds.Contains(user.Id)) != memberIds.Count)
+            throw new InvalidOperationException("Một hoặc nhiều người dùng không tồn tại.");
+        if (await HasBlockedPairAsync(creatorId, memberIds))
+            throw new InvalidOperationException("Không thể thêm người dùng đã bị chặn.");
 
         var conversation = new Conversation
         {
@@ -128,18 +122,41 @@ public class ConversationService : IConversationService
     public async Task<List<MessageResponseDto>> GetMessagesAsync(
         Guid userId,
         Guid conversationId,
-        int pageSize)
+        int pageSize) =>
+        (await GetMessagePageAsync(userId, conversationId, pageSize, null)).Items;
+
+    public async Task<MessagePageDto> GetMessagePageAsync(
+        Guid userId,
+        Guid conversationId,
+        int pageSize,
+        Guid? beforeMessageId)
     {
         if (pageSize is < 1 or > MaxPageSize)
             throw new ArgumentOutOfRangeException(nameof(pageSize), $"pageSize must be between 1 and {MaxPageSize}.");
         if (!await IsMemberAsync(userId, conversationId))
             throw new InvalidOperationException("Bạn không thuộc cuộc hội thoại này.");
 
-        var messages = await _context.Messages
-            .Where(message => message.ConversationId == conversationId)
+        var messagesQuery = _context.Messages
+            .Where(message => message.ConversationId == conversationId);
+        if (beforeMessageId is not null)
+        {
+            var cursorMessage = await messagesQuery
+                .Where(message => message.Id == beforeMessageId.Value)
+                .Select(message => new { message.Id, message.CreatedAt })
+                .FirstOrDefaultAsync();
+            if (cursorMessage is null)
+                throw new InvalidOperationException("Không tìm thấy mốc phân trang trong cuộc hội thoại.");
+
+            messagesQuery = messagesQuery.Where(message =>
+                message.CreatedAt < cursorMessage.CreatedAt ||
+                (message.CreatedAt == cursorMessage.CreatedAt &&
+                 message.Id.CompareTo(cursorMessage.Id) < 0));
+        }
+
+        var messages = await messagesQuery
             .OrderByDescending(message => message.CreatedAt)
             .ThenByDescending(message => message.Id)
-            .Take(pageSize)
+            .Take(pageSize + 1)
             .Include(message => message.Sender)
             .Include(message => message.Receipts)
             .Include(message => message.Reactions)
@@ -148,12 +165,37 @@ public class ConversationService : IConversationService
                 .ThenInclude(poll => poll!.Options)
             .Include(message => message.Poll)
                 .ThenInclude(poll => poll!.Votes)
+            .Include(message => message.MediaAsset)
             .Include(message => message.ReplyToMessage)
                 .ThenInclude(reply => reply!.Sender)
             .ToListAsync();
 
-        return messages.OrderBy(message => message.CreatedAt).ThenBy(message => message.Id)
-            .Select(message => ToResponse(message, userId)).ToList();
+
+        var readStates = await _context.ConversationMembers
+     .Where(member => member.ConversationId == conversationId)
+     .Select(member => new ConversationMemberReadState(
+         member.UserId, member.JoinedAt, member.LastReadAt))
+     .ToListAsync();
+
+        var hasMore = messages.Count > pageSize;
+
+        if (hasMore)
+            messages.RemoveAt(pageSize);
+
+        Guid? nextCursor = hasMore ? messages[^1].Id : null;
+
+        return new MessagePageDto
+        {
+            Items = messages
+                .OrderBy(message => message.CreatedAt)
+                .ThenBy(message => message.Id)
+                .Select(message => ToResponse(message, userId, readStates))
+                .ToList(),
+
+            HasMore = hasMore,
+            NextCursor = nextCursor
+        };
+
     }
 
     public async Task MarkReadAsync(Guid userId, Guid conversationId)
@@ -161,8 +203,10 @@ public class ConversationService : IConversationService
         var member = await _context.ConversationMembers.FindAsync(conversationId, userId);
         if (member is null)
             throw new InvalidOperationException("Bạn không thuộc cuộc hội thoại này.");
-        member.LastReadAt = DateTime.UtcNow;
+        var readAt = DateTime.UtcNow;
+        member.LastReadAt = readAt;
         await _context.SaveChangesAsync();
+        await _chatNotifier.MessagesReadAsync(conversationId, userId, readAt);
     }
 
     public Task<bool> IsMemberAsync(Guid userId, Guid conversationId) =>
@@ -378,12 +422,10 @@ public class ConversationService : IConversationService
     {
         if (userId == friendId)
             throw new InvalidOperationException("Không thể tạo cuộc hội thoại với chính mình.");
-        var friendship = await _context.Friendships.AnyAsync(item =>
-            item.Status == FriendshipStatus.Accepted &&
-            ((item.RequesterId == userId && item.AddresseeId == friendId) ||
-             (item.RequesterId == friendId && item.AddresseeId == userId)));
-        if (!friendship || await HasBlockedPairAsync(userId, [friendId]))
-            throw new InvalidOperationException("Chỉ có thể trò chuyện với bạn bè chưa bị chặn.");
+        if (!await _context.Users.AnyAsync(user => user.Id == friendId))
+            throw new InvalidOperationException("Người dùng không tồn tại.");
+        if (await HasBlockedPairAsync(userId, [friendId]))
+            throw new InvalidOperationException("Không thể trò chuyện với người dùng đã bị chặn.");
 
         var existing = await _context.Conversations
             .Where(conversation => !conversation.IsGroup &&
@@ -396,8 +438,6 @@ public class ConversationService : IConversationService
         if (existing is not null)
             return await BuildSummaryAsync(existing);
 
-        var friend = await _context.Users.FindAsync(friendId)
-            ?? throw new InvalidOperationException("Người dùng không tồn tại.");
         var conversation = new Conversation
         {
             Id = Guid.NewGuid(),
@@ -423,19 +463,17 @@ public class ConversationService : IConversationService
 
     public async Task AddMemberAsync(Guid userId, Guid conversationId, Guid memberId)
     {
-        var conversation = await GetAdminConversationAsync(userId, conversationId);
+        var conversation = await GetOwnerConversationAsync(userId, conversationId);
         if (!conversation.IsGroup)
             throw new InvalidOperationException("Không thể thêm thành viên vào cuộc hội thoại 1-1.");
         if (conversation.Members.Any(member => member.UserId == memberId))
             throw new InvalidOperationException("Người dùng đã là thành viên.");
         if (conversation.Members.Count >= MaxGroupMembers)
             throw new InvalidOperationException($"Nhóm không được vượt quá {MaxGroupMembers} thành viên.");
-        var friend = await _context.Friendships.AnyAsync(item =>
-            item.Status == FriendshipStatus.Accepted &&
-            ((item.RequesterId == userId && item.AddresseeId == memberId) ||
-             (item.RequesterId == memberId && item.AddresseeId == userId)));
-        if (!friend || await HasBlockedPairAsync(userId, [memberId]))
-            throw new InvalidOperationException("Chỉ có thể thêm bạn bè chưa bị chặn.");
+        if (!await _context.Users.AnyAsync(member => member.Id == memberId))
+            throw new InvalidOperationException("Người dùng không tồn tại.");
+        if (await HasBlockedPairAsync(userId, [memberId]))
+            throw new InvalidOperationException("Không thể thêm người dùng đã bị chặn.");
         _context.ConversationMembers.Add(new ConversationMember
         {
             ConversationId = conversationId,
@@ -449,7 +487,7 @@ public class ConversationService : IConversationService
 
     public async Task RemoveMemberAsync(Guid userId, Guid conversationId, Guid memberId)
     {
-        var conversation = await GetAdminConversationAsync(userId, conversationId);
+        var conversation = await GetOwnerConversationAsync(userId, conversationId);
         if (!conversation.IsGroup)
             throw new InvalidOperationException("Không thể xóa thành viên khỏi cuộc hội thoại 1-1.");
         if (memberId == userId)
@@ -466,6 +504,44 @@ public class ConversationService : IConversationService
             conversationId,
             [memberId],
             conversation.Members.Select(item => item.UserId).ToArray());
+    }
+
+    public async Task DeleteGroupAsync(Guid userId, Guid conversationId)
+    {
+        var conversation = await GetOwnerConversationAsync(userId, conversationId);
+        var removedUserIds = conversation.Members.Select(member => member.UserId).ToArray();
+        var messages = await _context.Messages
+            .Where(message => message.ConversationId == conversationId)
+            .ToListAsync();
+
+        foreach (var message in messages)
+            message.ReplyToMessageId = null;
+        await _context.SaveChangesAsync();
+
+        var messageIds = messages.Select(message => message.Id).ToArray();
+        var polls = await _context.Polls
+            .Where(poll => messageIds.Contains(poll.MessageId))
+            .ToListAsync();
+        var pollIds = polls.Select(poll => poll.Id).ToArray();
+        _context.PollVotes.RemoveRange(await _context.PollVotes
+            .Where(vote => pollIds.Contains(vote.PollId)).ToListAsync());
+        _context.PollOptions.RemoveRange(await _context.PollOptions
+            .Where(option => pollIds.Contains(option.PollId)).ToListAsync());
+        _context.Polls.RemoveRange(polls);
+        _context.MessageReceipts.RemoveRange(await _context.MessageReceipts
+            .Where(receipt => messageIds.Contains(receipt.MessageId)).ToListAsync());
+        _context.MessageReactions.RemoveRange(await _context.MessageReactions
+            .Where(reaction => messageIds.Contains(reaction.MessageId)).ToListAsync());
+        _context.MessageMentions.RemoveRange(await _context.MessageMentions
+            .Where(mention => messageIds.Contains(mention.MessageId)).ToListAsync());
+        _context.Messages.RemoveRange(messages);
+        _context.MediaAssets.RemoveRange(await _context.MediaAssets
+            .Where(asset => asset.ConversationId == conversationId).ToListAsync());
+        _context.ConversationMembers.RemoveRange(conversation.Members);
+        _context.Conversations.Remove(conversation);
+        await _context.SaveChangesAsync();
+
+        await _chatNotifier.ConversationMembersRemovedAsync(conversationId, removedUserIds, []);
     }
 
     public async Task LeaveGroupAsync(Guid userId, Guid conversationId)
@@ -664,9 +740,15 @@ public class ConversationService : IConversationService
                 .ThenInclude(poll => poll!.Options)
             .Include(message => message.Poll)
                 .ThenInclude(poll => poll!.Votes)
+            .Include(message => message.MediaAsset)
             .OrderByDescending(message => message.PinnedAt)
             .ToListAsync();
-        return messages.Select(message => ToResponse(message, userId)).ToList();
+        var readStates = await _context.ConversationMembers
+            .Where(member => member.ConversationId == conversationId)
+            .Select(member => new ConversationMemberReadState(
+                member.UserId, member.JoinedAt, member.LastReadAt))
+            .ToListAsync();
+        return messages.Select(message => ToResponse(message, userId, readStates)).ToList();
     }
 
     public async Task<Guid> RecordDeliveredAsync(Guid userId, Guid messageId)
@@ -748,6 +830,17 @@ public class ConversationService : IConversationService
         return conversation;
     }
 
+    private async Task<Conversation> GetOwnerConversationAsync(Guid userId, Guid conversationId)
+    {
+        var conversation = await _context.Conversations.Include(item => item.Members)
+            .FirstOrDefaultAsync(item => item.Id == conversationId);
+        if (conversation is null || !conversation.IsGroup)
+            throw new InvalidOperationException("Không tìm thấy nhóm.");
+        if (conversation.CreatedById != userId)
+            throw new UnauthorizedAccessException("Chỉ chủ nhóm mới có quyền thực hiện.");
+        return conversation;
+    }
+
     private async Task<ConversationSummaryDto> BuildSummaryAsync(Conversation conversation)
     {
         await _context.Entry(conversation).Collection(item => item.Members).LoadAsync();
@@ -801,15 +894,26 @@ public class ConversationService : IConversationService
         };
     }
 
-    private static MessageResponseDto ToResponse(Message message, Guid userId = default) => new()
+    private static MessageResponseDto ToResponse(
+        Message message,
+        Guid userId = default,
+        IReadOnlyCollection<ConversationMemberReadState>? readStates = null) => new()
     {
         Id = message.Id,
+        ConversationId = message.ConversationId,
         SenderId = message.SenderId,
         SenderDisplayName = message.Sender?.DisplayName ?? string.Empty,
         Content = message.Content,
         Type = message.Type,
         CreatedAt = message.CreatedAt,
         DeliveredToUserIds = message.Receipts.Select(receipt => receipt.UserId).ToList(),
+        ReadByUserIds = readStates?
+            .Where(member => member.UserId != message.SenderId &&
+                member.JoinedAt <= message.CreatedAt &&
+                member.LastReadAt >= message.CreatedAt)
+            .Select(member => member.UserId)
+            .ToList() ?? [],
+        Media = message.MediaAsset is null ? null : ToMediaDto(message.MediaAsset),
         ReplyToMessageId = message.ReplyToMessageId,
         ReplyToMessage = message.ReplyToMessage is null ? null : new MessageSummaryDto
         {
@@ -830,4 +934,20 @@ public class ConversationService : IConversationService
         EditedAt = message.EditedAt,
         Poll = message.Poll is null ? null : ToPollResponse(message.Poll, userId, message.ConversationId)
     };
+
+    private static ConversationMediaDto ToMediaDto(MediaAsset asset) => new()
+    {
+        Id = asset.Id,
+        Kind = asset.Kind.ToString(),
+        FileName = asset.FileName,
+        Size = asset.Size,
+        UploadedById = asset.UploadedById,
+        CreatedAt = asset.CreatedAt,
+        DownloadUrl = $"/api/conversations/{asset.ConversationId}/files/{asset.Id}"
+    };
+
+    private sealed record ConversationMemberReadState(
+        Guid UserId,
+        DateTime JoinedAt,
+        DateTime? LastReadAt);
 }

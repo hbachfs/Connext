@@ -196,6 +196,9 @@ namespace Connext.Data.Migrations
                     b.Property<bool>("IsPinned")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("MediaAssetId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("PinnedAt")
                         .HasColumnType("datetime2");
 
@@ -209,6 +212,10 @@ namespace Connext.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MediaAssetId")
+                        .IsUnique()
+                        .HasFilter("[MediaAssetId] IS NOT NULL");
 
                     b.HasIndex("ReplyToMessageId");
 
@@ -546,6 +553,11 @@ namespace Connext.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Connext.Data.Entities.MediaAsset", "MediaAsset")
+                        .WithMany()
+                        .HasForeignKey("MediaAssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Connext.Data.Entities.Message", "ReplyToMessage")
                         .WithMany()
                         .HasForeignKey("ReplyToMessageId")
@@ -558,6 +570,8 @@ namespace Connext.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Conversation");
+
+                    b.Navigation("MediaAsset");
 
                     b.Navigation("ReplyToMessage");
 

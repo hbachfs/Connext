@@ -20,4 +20,6 @@ public interface IChatNotifier
     Task CallHistoryRecordedAsync(Guid conversationId, MessageResponseDto message);
     Task PollCreatedAsync(Guid conversationId, MessageResponseDto message);
     Task PollVotedAsync(Guid conversationId, PollVoteUpdateDto update);
+    Task MessageSentAsync(Guid conversationId, MessageResponseDto message);
+    Task MessagesReadAsync(Guid conversationId, Guid readerId, DateTime readAt);
 }

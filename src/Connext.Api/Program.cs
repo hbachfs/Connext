@@ -59,6 +59,7 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 builder.Services.AddScoped<IUserDirectoryService, UserDirectoryService>();
+builder.Services.AddScoped<IUserAvatarService, UserAvatarService>();
 builder.Services.AddSingleton<LoginAttemptTracker>();
 builder.Services.AddScoped<IChatNotifier, ChatNotifier>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
@@ -75,19 +76,29 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// ===== Auto Run Migrations in Development =====
-if (app.Environment.IsDevelopment())
+// ===== Migrate + Seed khi khởi động =====
+// Migrate: luôn chạy ở Development; ở môi trường khác chỉ chạy khi Database:AutoMigrate=true.
+// Seed: chỉ chạy khi Seed:Enabled=true (dữ liệu demo, chạy lặp không tạo trùng).
+var seedEnabled = app.Configuration.GetValue<bool>("Seed:Enabled");
+var autoMigrate = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:AutoMigrate");
+if (autoMigrate || seedEnabled)
 {
     using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var startupLogger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
-        dbContext.Database.Migrate();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (autoMigrate)
+            await db.Database.MigrateAsync();
+        if (seedEnabled)
+            await DevelopmentDataSeeder.SeedAsync(
+                db,
+                scope.ServiceProvider.GetRequiredService<IFileStorage>(),
+                startupLogger);
     }
     catch (Exception ex)
     {
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Lỗi xảy ra trong quá trình tự động chạy Migration.");
+        startupLogger.LogError(ex, "Lỗi khi migrate hoặc seed dữ liệu lúc khởi động.");
     }
 }
 
