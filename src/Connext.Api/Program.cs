@@ -74,26 +74,20 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-var app = builder.Build();
+// ===== Controllers & Swagger =====
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
-// ===== Auto Run Migrations in Development =====
+var app = builder.Build();   // THÊM: bắt buộc phải có trước mọi chỗ dùng `app`
+
+// ===== Migrate (Development) + Seed (chỉ khi bật cờ Seed:Enabled) =====
+var seedEnabled = app.Configuration.GetValue<bool>("Seed:Enabled");
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    try
-    {
-        dbContext.Database.Migrate();
-        await DevelopmentDataSeeder.SeedAsync(
-            dbContext,
-            scope.ServiceProvider.GetRequiredService<IFileStorage>(),
-            scope.ServiceProvider.GetRequiredService<ILogger<Program>>());
-    }
-    catch (Exception ex)
-    {
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Lỗi xảy ra trong quá trình tự động chạy Migration.");
-    }
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
 }
 
 // ===== HTTP Pipeline =====

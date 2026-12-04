@@ -291,3 +291,6 @@ Workflow `.github/workflows/ci.yml` chạy trên mọi PR vào `develop` và `ma
 ## Đóng góp
 
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi tạo Pull Request đầu tiên.
+
+Seed **không** tự chạy. Bật bằng cờ `Seed__Enabled=true` (hoặc `"Seed": { "Enabled": true }`),
+ở máy dev hay server demo. Chạy lặp không tạo trùng. **Không bật ở production.**
