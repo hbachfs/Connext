@@ -1,0 +1,2002 @@
+{
+  "info": {
+    "name": "Connext QA2 - BE1 Issue 104",
+    "description": "Run the entire collection once in order against a test API and a local Mailpit inbox. It creates three synthetic accounts. All credentials and IDs are scoped to the run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5232"
+    },
+    {
+      "key": "mailpitUrl",
+      "value": "http://localhost:8025"
+    }
+  ],
+  "item": [
+    {
+      "name": "TC_REG_01 - Register account A",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"phoneNumber\": \"{{phoneA}}\",\n  \"displayName\": \"{{nameA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const runId = pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+              "const names = \"QA2-BE1-\" + runId.slice(0, 12);",
+              "const phonePrefix = \"09\" + String(Math.floor(Math.random() * 10000000)).padStart(7, \"0\");",
+              "for (const [index, account] of [\"A\", \"B\", \"C\", \"D\"].entries()) {",
+              "    pm.variables.set(\"email\" + account, \"qa2-\" + runId + \"-\" + account.toLowerCase() + \"@example.test\");",
+              "    pm.variables.set(\"phone\" + account, phonePrefix + index);",
+              "    pm.variables.set(\"name\" + account, names + \"-\" + account);",
+              "}",
+              "pm.variables.set(\"directorySearch\", names);",
+              "pm.variables.set(\"changePasswordA\", \"Aa1!\" + runId.slice(0, 4));",
+              "pm.variables.set(\"changePasswordB\", \"Bb2!\" + runId.slice(4, 8));",
+              "pm.variables.set(\"resetPasswordA\", \"Cc3!\" + runId.slice(8, 12));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Registration sends email without returning credentials\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.initialPasswordSentByEmail).to.eql(true);",
+              "    pm.expect(result.phoneNumber).to.match(/^\\+84\\d{9}$/);",
+              "    pm.expect(result).not.to.have.property(\"token\");",
+              "    pm.expect(result).not.to.have.property(\"password\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_REG_02 - Reject duplicate email",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"phoneNumber\": \"{{phoneD}}\",\n  \"displayName\": \"{{nameD}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Email is already registered\", function () {",
+              "    pm.expect(pm.response.json().message).to.eql(\"Email đã được đăng ký.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_REG_03 - Reject invalid email format",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"not-an-email\",\n  \"phoneNumber\": \"{{phoneD}}\",\n  \"displayName\": \"{{nameD}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Email has a validation error\", function () {",
+              "    pm.expect(pm.response.json().errors.Email).to.be.a(\"array\").that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Setup - Register directory account B",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailB}}\",\n  \"phoneNumber\": \"{{phoneB}}\",\n  \"displayName\": \"{{nameB}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Registration sends email without returning credentials\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.initialPasswordSentByEmail).to.eql(true);",
+              "    pm.expect(result.phoneNumber).to.match(/^\\+84\\d{9}$/);",
+              "    pm.expect(result).not.to.have.property(\"token\");",
+              "    pm.expect(result).not.to.have.property(\"password\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Setup - Register directory account C",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailC}}\",\n  \"phoneNumber\": \"{{phoneC}}\",\n  \"displayName\": \"{{nameC}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Registration sends email without returning credentials\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.initialPasswordSentByEmail).to.eql(true);",
+              "    pm.expect(result.phoneNumber).to.match(/^\\+84\\d{9}$/);",
+              "    pm.expect(result).not.to.have.property(\"token\");",
+              "    pm.expect(result).not.to.have.property(\"password\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mailpit - Locate temporaryPasswordA",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/messages",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "messages"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail arrived for the test account\", function () {",
+              "    const recipient = pm.variables.get(\"emailA\");",
+              "    const message = pm.response.json().messages.find(item =>",
+              "        item.Subject === \"Mật khẩu tạm thời cho tài khoản Connext\" && item.To.some(to => to.Address === recipient));",
+              "    pm.expect(Boolean(message && message.ID)).to.eql(true);",
+              "    pm.variables.set(\"temporaryPasswordAMailId\", message.ID);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_REG_04 - Read temporary password",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/message/{{temporaryPasswordAMailId}}",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "message",
+            "{{temporaryPasswordAMailId}}"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail contains the expected value\", function () {",
+              "    const match = pm.response.json().Text.match(/Mật khẩu tạm thời:[ \\t]*([^\\s]+)/);",
+              "    pm.expect(Boolean(match)).to.eql(true);",
+              "    const valid = /^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9\\s]).{8,}$/.test(match[1]);",
+              "    pm.expect(valid).to.eql(true);",
+              "    pm.variables.set(\"temporaryPasswordA\", match[1]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mailpit - Locate temporaryPasswordB",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/messages",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "messages"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail arrived for the test account\", function () {",
+              "    const recipient = pm.variables.get(\"emailB\");",
+              "    const message = pm.response.json().messages.find(item =>",
+              "        item.Subject === \"Mật khẩu tạm thời cho tài khoản Connext\" && item.To.some(to => to.Address === recipient));",
+              "    pm.expect(Boolean(message && message.ID)).to.eql(true);",
+              "    pm.variables.set(\"temporaryPasswordBMailId\", message.ID);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Setup - Read temporary password B",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/message/{{temporaryPasswordBMailId}}",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "message",
+            "{{temporaryPasswordBMailId}}"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail contains the expected value\", function () {",
+              "    const match = pm.response.json().Text.match(/Mật khẩu tạm thời:[ \\t]*([^\\s]+)/);",
+              "    pm.expect(Boolean(match)).to.eql(true);",
+              "    const valid = /^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9\\s]).{8,}$/.test(match[1]);",
+              "    pm.expect(valid).to.eql(true);",
+              "    pm.variables.set(\"temporaryPasswordB\", match[1]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_REG_04 / TC_FIRST_01 - Sign in with temporary password",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phoneNumber\": \"{{phoneA}}\",\n  \"password\": \"{{temporaryPasswordA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Login state matches the expected password state\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.mustChangePassword).to.eql(true);",
+              "    pm.expect(typeof result.token === 'string' && result.token.length > 0).to.eql(true);",
+              "    pm.expect(typeof result.userId === \"string\" && result.userId.length > 0).to.eql(true);",
+              "    pm.variables.set(\"jwtA\", result.token);",
+              "    pm.variables.set(\"idA\", result.userId);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_02 - Block directory before password change",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "pm.test(\"Password change is required\", function () {",
+              "    pm.expect(pm.response.json().code).to.eql(\"password_change_required\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_03 / TC_PWD_02 - Change rejects too short",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"Aa1!aaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_03 - Change remains required after rejection",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "pm.test(\"Password change is required\", function () {",
+              "    pm.expect(pm.response.json().code).to.eql(\"password_change_required\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_03 - Change rejects missing uppercase",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"aa1!aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_04 - Change rejects missing lowercase",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"AA1!AAAA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_05 - Change rejects missing digit",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"Aaa!aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_06 - Change rejects missing special character",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"Aa12aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_04 / TC_PWD_01 - Change to valid eight-character password",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordA}}\",\n  \"newPassword\": \"{{changePasswordA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});",
+              "pm.test(\"Response body is empty\", function () {",
+              "    pm.expect(pm.response.text()).to.eql(\"\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_05 / TC_USERS_01 - List users with original JWT",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Directory returns the expected DTO and pagination\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.page).to.eql(1);",
+              "    pm.expect(result.pageSize).to.eql(20);",
+              "    pm.expect(Number.isInteger(result.totalCount) && result.totalCount >= 2).to.eql(true);",
+              "    pm.expect(result.items).to.be.an(\"array\");",
+              "    pm.expect(result.items.length >= 2).to.eql(true);",
+              "    for (const item of result.items) {",
+              "        pm.expect(item).to.have.all.keys(\"id\", \"displayName\", \"avatarUrl\", \"isOnline\");",
+              "        pm.expect(item.id).to.be.a(\"string\").that.is.not.empty;",
+              "        pm.expect(item.displayName).to.be.a(\"string\");",
+              "        pm.expect(item.avatarUrl === null || typeof item.avatarUrl === \"string\").to.eql(true);",
+              "        pm.expect(item.isOnline).to.be.a(\"boolean\");",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_FIRST_04 - Sign in with changed password",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phoneNumber\": \"{{phoneA}}\",\n  \"password\": \"{{changePasswordA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Login state matches the expected password state\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.mustChangePassword).to.eql(false);",
+              "    pm.expect(typeof result.token === 'string' && result.token.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Setup - Sign in as B",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phoneNumber\": \"{{phoneB}}\",\n  \"password\": \"{{temporaryPasswordB}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Login state matches the expected password state\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.mustChangePassword).to.eql(true);",
+              "    pm.expect(typeof result.token === 'string' && result.token.length > 0).to.eql(true);",
+              "    pm.expect(typeof result.userId === \"string\" && result.userId.length > 0).to.eql(true);",
+              "    pm.variables.set(\"jwtB\", result.token);",
+              "    pm.variables.set(\"idB\", result.userId);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Setup - Unlock directory access for B",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/users/me/password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "me",
+            "password"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtB}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{temporaryPasswordB}}\",\n  \"newPassword\": \"{{changePasswordB}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});",
+              "pm.test(\"Response body is empty\", function () {",
+              "    pm.expect(pm.response.text()).to.eql(\"\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_02 - Directory without JWT",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_03 / TC_USERS_05 - B finds A by phone",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users?search={{phoneA}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "{{phoneA}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtB}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Other user can find A by phone number\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.totalCount).to.eql(1);",
+              "    pm.expect(result.items).to.have.lengthOf(1);",
+              "    pm.expect(result.items[0].id).to.eql(pm.variables.get(\"idA\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_03 - A cannot find A",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users?search={{phoneA}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "{{phoneA}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Caller is absent from the result\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.totalCount).to.eql(0);",
+              "    pm.expect(result.items).to.eql([]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_04 - Directory page 1",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users?search={{directorySearch}}&page=1&pageSize=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "{{directorySearch}}"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "pageSize",
+              "value": "1"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Directory returns the expected page\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.page).to.eql(1);",
+              "    pm.expect(result.pageSize).to.eql(1);",
+              "    pm.expect(result.totalCount).to.eql(2);",
+              "    pm.expect(result.items).to.have.lengthOf(1);",
+              "    pm.expect(result.items[0].displayName).to.eql(pm.variables.get(\"nameB\"));",
+              "    pm.variables.set(\"pageOneId\", result.items[0].id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_04 - Directory page 2",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users?search={{directorySearch}}&page=2&pageSize=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "{{directorySearch}}"
+            },
+            {
+              "key": "page",
+              "value": "2"
+            },
+            {
+              "key": "pageSize",
+              "value": "1"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Directory returns the expected page\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.page).to.eql(2);",
+              "    pm.expect(result.pageSize).to.eql(1);",
+              "    pm.expect(result.totalCount).to.eql(2);",
+              "    pm.expect(result.items).to.have.lengthOf(1);",
+              "    pm.expect(result.items[0].displayName).to.eql(pm.variables.get(\"nameC\"));",
+              "    pm.expect(result.items[0].id).not.to.eql(pm.variables.get(\"pageOneId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_USERS_05 - Search by partial display name",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/users?search={{directorySearch}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "{{directorySearch}}"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtA}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Name search returns both matching accounts except the caller\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.totalCount).to.eql(2);",
+              "    pm.expect(result.items.map(item => item.displayName)).to.eql([pm.variables.get(\"nameB\"), pm.variables.get(\"nameC\")]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reset setup - Request OTP for A",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/forgot-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "forgot-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", function () {",
+              "    pm.response.to.have.status(202);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mailpit - Locate resetCode",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/messages",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "messages"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail arrived for the test account\", function () {",
+              "    const recipient = pm.variables.get(\"emailA\");",
+              "    const message = pm.response.json().messages.find(item =>",
+              "        item.Subject === \"Mã xác minh đặt lại mật khẩu Connext\" && item.To.some(to => to.Address === recipient));",
+              "    pm.expect(Boolean(message && message.ID)).to.eql(true);",
+              "    pm.variables.set(\"resetCodeMailId\", message.ID);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reset setup - Read OTP from Mailpit",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitUrl}}/api/v1/message/{{resetCodeMailId}}",
+          "host": [
+            "{{mailpitUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "message",
+            "{{resetCodeMailId}}"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Mail contains the expected value\", function () {",
+              "    const match = pm.response.json().Text.match(/Mã xác minh của bạn là ([0-9]{6})\\./);",
+              "    pm.expect(Boolean(match)).to.eql(true);",
+              "    pm.variables.set(\"resetCode\", match[1]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reset setup - Verify OTP",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/verify-otp",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "verify-otp"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{emailA}}\",\n  \"code\": \"{{resetCode}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Verification returns a reset token\", function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(typeof result.token === 'string' && result.token.length > 0).to.eql(true);",
+              "    pm.variables.set(\"resetToken\", result.token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_02 - Reset rejects too short",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Aa1!aaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_03 - Reset rejects missing uppercase",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"aa1!aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_04 - Reset rejects missing lowercase",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"AA1!AAAA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_05 - Reset rejects missing digit",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Aaa!aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_06 - Reset rejects missing special character",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Aa12aaaa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"NewPassword has a validation error\", function () {",
+              "    const errors = pm.response.json().errors || {};",
+              "    pm.expect(Array.isArray(errors.NewPassword) && errors.NewPassword.length > 0).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC_PWD_01 - Reset to valid eight-character password",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/reset-password",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "reset-password"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"{{resetPasswordA}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});",
+              "pm.test(\"Response body is empty\", function () {",
+              "    pm.expect(pm.response.text()).to.eql(\"\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

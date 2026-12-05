@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main]
+    branches: [develop, main, qa/qa2-api-testing-104]
   workflow_dispatch:
 
 permissions:
@@ -51,12 +51,23 @@ jobs:
           export ASPNETCORE_URLS=http://127.0.0.1:5232
           export ConnectionStrings__DefaultConnection="Server=127.0.0.1,1433;Database=Connext_QA2_CI;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True"
           export Redis__Configuration="127.0.0.1:6379"
+          export Smtp__Host=127.0.0.1
+          export Smtp__Port=1025
+          export Smtp__From=qa2@example.test
+          export Smtp__EnableSsl=false
+          export Seed__Enabled=false
 
-          cleanup() {
+          stop_backend() {
             if [ -n "${API_PID:-}" ]; then
               kill "$API_PID" 2>/dev/null || true
+              wait "$API_PID" 2>/dev/null || true
+              API_PID=
             fi
-            docker rm -f qa2-sqlserver qa2-redis 2>/dev/null || true
+          }
+
+          cleanup() {
+            stop_backend
+            docker rm -f qa2-sqlserver qa2-redis qa2-mailpit 2>/dev/null || true
           }
 
           trap cleanup EXIT
@@ -74,6 +85,26 @@ jobs:
             -p 127.0.0.1:6379:6379 \
             redis:7-alpine
 
+          docker run -d \
+            --name qa2-mailpit \
+            -p 127.0.0.1:1025:1025 \
+            -p 127.0.0.1:8025:8025 \
+            ghcr.io/axllent/mailpit:v1.32.0
+
+          echo "Waiting for Mailpit..."
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8025/api/v1/messages >/dev/null; then
+              break
+            fi
+
+            if [ "$i" -eq 30 ]; then
+              echo "Mailpit startup failed."
+              exit 1
+            fi
+
+            sleep 1
+          done
+
           echo "Waiting for SQL Server..."
 
           for i in {1..60}; do
@@ -89,40 +120,66 @@ jobs:
             sleep 2
           done
 
-          dotnet run \
-            --project src/Connext.Api/Connext.Api.csproj \
-            --configuration Release \
-            --no-build \
-            --no-launch-profile \
-            > "$RUNNER_TEMP/qa2-api.log" 2>&1 &
+          start_backend() {
+            dotnet src/Connext.Api/bin/Release/net10.0/Connext.Api.dll \
+              --contentRoot "$GITHUB_WORKSPACE/src/Connext.Api" \
+              > "$RUNNER_TEMP/qa2-api.log" 2>&1 &
+            API_PID=$!
 
-          API_PID=$!
+            echo "Waiting for Backend..."
+            for i in {1..60}; do
+              if curl -fsS http://localhost:5232/api/health; then
+                return
+              fi
+              if ! kill -0 "$API_PID" 2>/dev/null || [ "$i" -eq 60 ]; then
+                echo "Backend startup failed."
+                cat "$RUNNER_TEMP/qa2-api.log"
+                exit 1
+              fi
+              sleep 2
+            done
+          }
 
-          echo "Waiting for Backend..."
+          start_backend
 
-          for i in {1..60}; do
-            if curl -fsS http://localhost:5232/api/health; then
-              break
-            fi
-
-            if [ "$i" -eq 60 ]; then
-              echo "Backend startup failed."
-              cat "$RUNNER_TEMP/qa2-api.log"
-              exit 1
-            fi
-
-            sleep 2
-          done
-
+          result=0
           postman collection run \
             tests/qa2-smoke/qa2-smoke.postman_collection.json \
             -r cli,junit \
-            --reporter-junit-export "$RUNNER_TEMP/qa2-smoke.xml"
+            --reporter-junit-export "$RUNNER_TEMP/qa2-smoke.xml" || result=1
+
+          postman collection run \
+            tests/qa2-smoke/qa2-be1.postman_collection.json \
+            -r cli,junit \
+            --reporter-junit-export "$RUNNER_TEMP/qa2-be1.xml" || result=1
+
+          # BE1 uses all five authentication requests allowed in a one-minute window.
+          # Restart Kestrel to reset that in-memory limiter before BE2 creates its own users.
+          stop_backend
+          start_backend
+
+          postman collection run \
+            tests/qa2-smoke/qa2-be2.postman_collection.json \
+            -r cli,junit \
+            --reporter-junit-export "$RUNNER_TEMP/qa2-be2.xml" || result=1
+          exit "$result"
+
+      - name: Run BE2 data deletion and SignalR notifier regression tests
+        if: success() || failure()
+        run: >-
+          dotnet test tests/Connext.Tests/Connext.Tests.csproj --configuration Release
+          --filter "FullyQualifiedName~ConversationServiceTests|FullyQualifiedName~ConnectionTrackerTests"
+          --logger "trx;LogFileName=qa2-be2-regression.trx"
+          --results-directory "${{ runner.temp }}"
 
       - name: Upload Smoke Test Results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa2-smoke-test-results
-          path: ${{ runner.temp }}/qa2-smoke.xml
+          path: |
+            ${{ runner.temp }}/qa2-smoke.xml
+            ${{ runner.temp }}/qa2-be1.xml
+            ${{ runner.temp }}/qa2-be2.xml
+            ${{ runner.temp }}/qa2-be2-regression.trx
           if-no-files-found: warn
