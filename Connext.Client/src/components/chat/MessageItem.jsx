@@ -9,6 +9,7 @@ import { QUICK_REACTIONS } from './reactionOptions.js';
 import { useTranslation } from 'react-i18next';
 import Popover from '../ui/Popover.jsx';
 import Tooltip from '../ui/Tooltip.jsx';
+import PdfMessagePreview from './PdfMessagePreview.jsx';
 
 function MessageText({ content, highlight }) {
   const renderWithHighlight = (text) => {
@@ -203,6 +204,7 @@ const MessageItem = memo(function MessageItem({
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -295,14 +297,16 @@ const MessageItem = memo(function MessageItem({
                 </span>
                 {metadata && <span className="msg-file-size">{metadata}</span>}
               </div>
-              <button
-                type="button"
-                className="msg-download-button"
-                aria-label={t('Tải tệp đính kèm xuống')}
-                onClick={handleDownload}
-              >
-                <i className="bi bi-download" aria-hidden="true"></i>
-              </button>
+              <Tooltip content={t('Tải xuống')}>
+                <button
+                  type="button"
+                  className="msg-download-button"
+                  aria-label={t('Tải xuống')}
+                  onClick={handleDownload}
+                >
+                  <i className="bi bi-download" aria-hidden="true"></i>
+                </button>
+              </Tooltip>
             </div>
             {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
               <div
@@ -316,28 +320,44 @@ const MessageItem = memo(function MessageItem({
         </div>
       );
     } else {
-      const iconClass = extension === 'pdf' ? 'bi-file-earmark-pdf-fill' : 'bi-file-earmark-text';
+      const isPdf = extension === 'pdf';
+      const iconClass = isPdf ? 'bi-file-earmark-pdf-fill' : 'bi-file-earmark-text';
+      const iconToneClass = isPdf ? 'is-pdf' : `is-${extension || 'generic'}`;
       bodyContent = (
         <div className="msg-attachment-file">
           {caption && <div className="msg-attachment-caption">{caption}</div>}
           <div className="msg-file-wrap">
-            <button type="button" onClick={handleDownload} className="msg-file">
-              <span
-                className={`msg-file-icon ${extension === 'pdf' ? 'is-pdf' : ''}`}
-                aria-hidden="true"
+            <div className="msg-file-actions">
+              <button
+                type="button"
+                onClick={isPdf ? () => setPdfPreviewOpen(true) : handleDownload}
+                className="msg-file"
+                aria-label={
+                  isPdf
+                    ? t('Xem trước {{name}}', { name: m.fileName || t('Tài liệu PDF') })
+                    : m.fileName || t('Tệp đính kèm')
+                }
               >
-                <i className={`bi ${iconClass}`}></i>
-              </span>
-              <span className="msg-file-info">
-                <span className="msg-file-name" title={m.fileName}>
-                  {m.fileName || t('Tệp đính kèm')}
+                <span className={`msg-file-icon ${iconToneClass}`} aria-hidden="true">
+                  <i className={`bi ${iconClass}`}></i>
                 </span>
-                {metadata && <span className="msg-file-size">{metadata}</span>}
-              </span>
-              <i className="bi bi-download msg-file-download" aria-hidden="true"></i>
-            </button>
-            <div className="msg-file-hint">
-              {t(extension === 'pdf' ? 'Nhấn để tải tài liệu' : 'Nhấn để tải tệp đính kèm')}
+                <span className="msg-file-info">
+                  <span className="msg-file-name" title={m.fileName}>
+                    {m.fileName || t('Tệp đính kèm')}
+                  </span>
+                  {metadata && <span className="msg-file-size">{metadata}</span>}
+                </span>
+              </button>
+              <Tooltip content={t('Tải xuống')}>
+                <button
+                  type="button"
+                  className="msg-download-button"
+                  aria-label={t('Tải xuống')}
+                  onClick={handleDownload}
+                >
+                  <i className="bi bi-download" aria-hidden="true"></i>
+                </button>
+              </Tooltip>
             </div>
             {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
               <div
@@ -346,6 +366,9 @@ const MessageItem = memo(function MessageItem({
               >
                 <div className="msg-upload-fill" style={{ width: `${m.uploadProgress}%` }}></div>
               </div>
+            )}
+            {isPdf && pdfPreviewOpen && (
+              <PdfMessagePreview message={m} onClose={() => setPdfPreviewOpen(false)} />
             )}
           </div>
         </div>
@@ -365,6 +388,18 @@ const MessageItem = memo(function MessageItem({
     isHighlighted && 'is-highlighted',
     m.isNew && 'msg-animate-in',
     m.type === 'image' && 'msg-image-message',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const isVideoAttachment =
+    !m.recalled && m.type === 'file' && getFileExtension(m.fileName) === 'mp4';
+  const lineClasses = [
+    'msg-line',
+    m.mine ? 'mine' : 'peer',
+    isGroupedStart ? 'group-start' : 'group-cont',
+    m.type === 'image' && 'has-image-message',
+    isVideoAttachment && 'has-video-message',
   ]
     .filter(Boolean)
     .join(' ');
@@ -580,7 +615,7 @@ const MessageItem = memo(function MessageItem({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`msg-line ${m.mine ? 'mine' : 'peer'} ${isGroupedStart ? 'group-start' : 'group-cont'} ${m.type === 'image' ? 'has-image-message' : ''}`}
+      className={lineClasses}
     >
       {!m.mine &&
         (isGroupedEnd ? (

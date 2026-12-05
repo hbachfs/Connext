@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -10,6 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 
 export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
+  const { t } = useTranslation();
   const [page, setPage] = useState(Math.max(1, initialPage));
   const [pageCount, setPageCount] = useState(0);
   const [scale, setScale] = useState(1);
@@ -38,28 +40,28 @@ export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
   }, [width]);
 
   const handleLoadError = (loadError) => {
-    setError(loadError.message || 'Không thể tải tệp PDF.');
+    setError(loadError.message || t('Không thể tải tệp PDF.'));
   };
 
   return (
-    <section className="media-pdf" aria-label="Trình đọc PDF">
+    <section className="media-pdf" aria-label={t('Trình đọc PDF')}>
       <div className="media-pdf-toolbar">
         <button
           type="button"
           className="media-icon-button"
-          aria-label="Trang trước"
+          aria-label={t('Trang trước')}
           disabled={page <= 1 || pageCount === 0}
           onClick={() => setPage((current) => Math.max(1, current - 1))}
         >
           <ChevronLeft size={18} />
         </button>
         <span className="media-page-count" aria-live="polite">
-          Trang {page} / {pageCount || '…'}
+          {t('Trang {{page}} / {{count}}', { page, count: pageCount || '…' })}
         </span>
         <button
           type="button"
           className="media-icon-button"
-          aria-label="Trang sau"
+          aria-label={t('Trang sau')}
           disabled={pageCount === 0 || page >= pageCount}
           onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
         >
@@ -69,7 +71,7 @@ export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
         <button
           type="button"
           className="media-icon-button"
-          aria-label="Thu nhỏ"
+          aria-label={t('Thu nhỏ')}
           disabled={scale <= 0.6}
           onClick={() => setScale((current) => Math.max(0.6, current - 0.2))}
         >
@@ -78,7 +80,7 @@ export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
         <button
           type="button"
           className="media-icon-button"
-          aria-label="Phóng to"
+          aria-label={t('Phóng to')}
           disabled={scale >= 2}
           onClick={() => setScale((current) => Math.min(2, current + 0.2))}
         >
@@ -98,7 +100,7 @@ export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
             loading={
               <div className="media-loading" role="status">
                 <Loader2 className="media-spin" size={22} />
-                <span>Đang tải PDF…</span>
+                <span>{t('Đang tải PDF...')}</span>
               </div>
             }
             onLoadSuccess={({ numPages }) => {
@@ -115,7 +117,7 @@ export default function PdfViewer({ file, initialPage = 1, width = 720 }) {
               loading={
                 <div className="media-loading" role="status">
                   <Loader2 className="media-spin" size={22} />
-                  <span>Đang hiển thị trang…</span>
+                  <span>{t('Đang hiển thị trang...')}</span>
                 </div>
               }
             />
