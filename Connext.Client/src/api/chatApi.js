@@ -2,6 +2,7 @@ import axiosClient from './axiosClient';
 import i18n from '../i18n/index.js';
 import { EMOJI_TO_REACTION, mapConversation, mapMedia, mapMessage, mapPoll } from './mappers';
 import { expectArrayResponse } from './response';
+import { markConvDeleted, setConvFlag } from '../store/convPrefs';
 
 export { mapConversation as normalizeConversation, mapMessage as normalizeMessage };
 
@@ -56,13 +57,9 @@ export async function deleteMessage(convId, messageId) {
   await axiosClient.delete(`/Conversations/${convId}/messages/${messageId}`);
 }
 
-// TODO(API): Xóa tin nhắn chỉ ở phía người dùng hiện tại (DELETE hiện tại là thu hồi toàn cục).
-// Input: convId, messageId | Output: 204; đề xuất DELETE /api/Conversations/{convId}/messages/{messageId}/for-me
+// DELETE /api/Conversations/{convId}/messages/{messageId}/for-me — ẩn tin chỉ ở phía mình (lưu ở BE)
 export async function deleteMessageForMe(convId, messageId) {
-  void convId;
-  void messageId;
-  // await axiosClient.delete(`/Conversations/${convId}/messages/${messageId}/for-me`);
-  throw new Error(i18n.t('Backend chưa có API xóa tin nhắn chỉ ở phía bạn'));
+  await axiosClient.delete(`/Conversations/${convId}/messages/${messageId}/for-me`);
 }
 
 // POST /api/Conversations/{conversationId}/messages/{messageId}/reactions — body: { emoji }
@@ -193,84 +190,91 @@ export async function getOrCreateDirectConversation(friendId) {
 
 // ===== Các API chưa có trong hợp đồng (giữ TODO(API) rõ input/output) =====
 
-// TODO(API): Chỉnh sửa nội dung tin nhắn đã gửi.
-// Input: convId (uuid), messageId (uuid), content (string) | Output: { id, content, editedAt }
+// PUT /api/Conversations/{convId}/messages/{messageId} — body: { content }
+// BE trả về tin đã sửa và báo realtime "MessageEdited" cho cả hội thoại
 export async function editMessage(convId, messageId, content) {
-  void convId;
-  void messageId;
-  void content;
-  // const { data } = await axiosClient.put(`/Conversations/${convId}/messages/${messageId}`, { content });
-  // return data;
-  throw new Error(i18n.t('Backend chưa có API chỉnh sửa tin nhắn'));
+  const { data } = await axiosClient.put(`/Conversations/${convId}/messages/${messageId}`, {
+    content,
+  });
+  return mapMessage(data, convId);
 }
 
-// TODO(API): Tìm kiếm tin nhắn trong một hội thoại trên server.
-// Input: convId (uuid), query (string) | Output: Message[]
+// GET /api/Conversations/{convId}/messages/search?query= — tìm tin chữ trong hội thoại
 export async function searchMessages(convId, query) {
-  void convId;
-  void query;
-  // const { data } = await axiosClient.get(`/Conversations/${convId}/messages/search`, { params: { query } });
-  // return expectArrayResponse(data, '/Conversations/{id}/messages/search').map(mapMessage);
-  throw new Error(i18n.t('Backend chưa có API tìm kiếm tin nhắn'));
+  const { data } = await axiosClient.get(`/Conversations/${convId}/messages/search`, {
+    params: { query },
+  });
+  return expectArrayResponse(data, '/Conversations/{id}/messages/search')
+    .map((message) => mapMessage(message, convId))
+    .filter(Boolean);
 }
 
-// TODO(API): Tìm kiếm tin nhắn toàn cục trên tất cả hội thoại.
-// Input: query (string) | Output: Array<{ convId, convName, messageId, content, time }>
+// GET /api/Messages/search?query= — tìm tin chữ trên mọi hội thoại của mình
+// Output: Array<{ convId, convName, messageId, content, time, senderName }>
 export async function searchGlobalMessages(query) {
-  void query;
-  // const { data } = await axiosClient.get('/Messages/search', { params: { query } });
-  // return data ?? [];
-  throw new Error(i18n.t('Backend chưa có API tìm kiếm tin nhắn toàn cục'));
+  const { data } = await axiosClient.get('/Messages/search', { params: { query } });
+  return expectArrayResponse(data, '/Messages/search').map((hit) => ({
+    convId: hit.conversationId,
+    convName: hit.conversationName,
+    messageId: hit.messageId,
+    content: hit.content,
+    time: hit.createdAt,
+    senderName: hit.senderDisplayName,
+  }));
 }
 
-// TODO(API): Ghim / bỏ ghim hội thoại.
-// Input: convId (uuid), pinned (boolean) | Output: { pinned: boolean }
+// BE chưa có API ghim/tắt thông báo/chưa đọc/lưu trữ/xóa hội thoại: lưu trên trình duyệt
+// theo từng tài khoản (store/convPrefs.js). Khi BE có API, gọi API ở đây thay cho convPrefs.
+// Ghim / bỏ ghim hội thoại. Input: convId, pinned | Output: { pinned }
 export async function pinConversation(convId, pinned = true) {
-  void convId;
-  void pinned;
-  // await axiosClient.put(`/Conversations/${convId}/pin`, { pinned });
-  throw new Error(i18n.t('Backend chưa có API ghim hội thoại'));
+  setConvFlag('pinned', convId, pinned);
+  return { pinned };
 }
 
-// TODO(API): Tắt / bật thông báo hội thoại.
-// Input: convId (uuid), muted (boolean) | Output: { muted: boolean }
+// Tắt / bật thông báo hội thoại. Input: convId, muted | Output: { muted }
 export async function muteConversation(convId, muted = true) {
-  void convId;
-  void muted;
-  // await axiosClient.put(`/Conversations/${convId}/mute`, { muted });
-  throw new Error(i18n.t('Backend chưa có API tắt thông báo hội thoại'));
+  setConvFlag('muted', convId, muted);
+  return { muted };
 }
 
-// TODO(API): Đánh dấu hội thoại chưa đọc.
-// Input: convId (uuid) | Output: 200 OK
+// Đánh dấu hội thoại chưa đọc (tự bỏ khi mở lại hội thoại). Input: convId
 export async function markConversationUnread(convId) {
-  void convId;
-  // await axiosClient.post(`/Conversations/${convId}/unread`);
-  throw new Error(i18n.t('Backend chưa có API đánh dấu hội thoại chưa đọc'));
+  setConvFlag('unread', convId, true);
 }
 
-// TODO(API): Lưu trữ / bỏ lưu trữ hội thoại.
-// Input: convId (uuid), archived (boolean) | Output: { archived: boolean }
+// Lưu trữ / bỏ lưu trữ hội thoại. Input: convId, archived | Output: { archived }
 export async function archiveConversation(convId, archived = true) {
-  void convId;
-  void archived;
-  // await axiosClient.put(`/Conversations/${convId}/archive`, { archived });
-  throw new Error(i18n.t('Backend chưa có API lưu trữ hội thoại'));
+  setConvFlag('archived', convId, archived);
+  return { archived };
 }
 
-// TODO(API): Lấy danh sách thành viên nhóm (nếu GET /api/Conversations chưa trả kèm `members`).
-// Input: convId (uuid) | Output: Array<{ id, name, avatarUrl?, role: 'Admin' | 'Member', online? }>
+// PUT /api/Conversations/{convId}/avatar/upload (multipart, field: file) → { avatarUrl }
+// Chỉ quản trị viên; ảnh xem qua API cần token (Avatar tự tải kèm token)
+export async function uploadGroupAvatar(convId, file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const { data } = await axiosClient.put(`/Conversations/${convId}/avatar/upload`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
+}
+
+// GET /api/Conversations/{convId}/members
+// Output: Array<{ id, userId, name, avatarUrl?, role: 'Admin' | 'Member', online }>
 export async function getMembers(convId) {
-  void convId;
-  // const { data } = await axiosClient.get(`/Conversations/${convId}/members`);
-  // return data ?? [];
-  throw new Error(i18n.t('Backend chưa có API liệt kê thành viên nhóm'));
+  const { data } = await axiosClient.get(`/Conversations/${convId}/members`);
+  return expectArrayResponse(data, '/Conversations/{id}/members').map((member) => ({
+    ...member,
+    id: member.userId,
+    userId: member.userId,
+    name: member.displayName ?? '',
+    avatarUrl: member.avatarUrl,
+    role: member.role,
+    online: Boolean(member.isOnline),
+  }));
 }
 
-// TODO(API): Xóa hội thoại phía người dùng hiện tại.
-// Input: convId (uuid) | Output: 200 OK
+// Xóa hội thoại phía mình: ẩn hội thoại và tin cũ; có tin mới thì hội thoại hiện lại
 export async function deleteConversation(convId) {
-  void convId;
-  // await axiosClient.delete(`/Conversations/${convId}`);
-  throw new Error(i18n.t('Backend chưa có API xóa hội thoại'));
+  markConvDeleted(convId);
 }

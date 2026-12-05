@@ -4,6 +4,17 @@ import PasswordInput from '../components/common/PasswordInput.jsx';
 import LoadingButton from '../components/common/LoadingButton.jsx';
 import NetworkErrorState from '../components/common/NetworkErrorState.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
+import useAvatarSrc from '../components/common/useAvatarSrc';
+import { acquireAuthedImageUrl, isProtectedApiPath } from '../api/mediaApi';
+import { compressImage } from '../utils/compressImage';
+
+// Lấy lại file ảnh đại diện hiện tại (tải kèm token) để tải lên lại sau khi cập nhật hồ sơ
+async function getCurrentAvatarFile(apiPath) {
+  const blobUrl = await acquireAuthedImageUrl(apiPath);
+  const blob = await fetch(blobUrl).then((res) => res.blob());
+  const fileName = apiPath.split('/').pop() || 'avatar.png';
+  return new File([blob], fileName, { type: blob.type || 'image/png' });
+}
 import { useAuthStore } from '../store/authStore';
 import { toast } from '../store/uiStore';
 import * as userApi from '../api/userApi';
@@ -29,7 +40,6 @@ export default function ProfilePage() {
     fullName: '',
     email: '',
     phone: '',
-    gender: 'Nam',
     avatarUrl: '',
   });
   const [avatarFile, setAvatarFile] = useState(null);
@@ -135,7 +145,6 @@ export default function ProfilePage() {
       fullName: user.fullName ?? user.displayName ?? '',
       email: user.email ?? '',
       phone: user.phone ?? user.phoneNumber ?? '',
-      gender: user.gender ?? 'Nam',
       avatarUrl: user.avatarUrl ?? '',
     });
   }, [user]);
@@ -181,23 +190,32 @@ export default function ProfilePage() {
       emailRef.current?.focus();
       return;
     }
-    if (avatarFile) {
-      toast.warning(t('Backend chưa có API upload ảnh đại diện; ảnh xem trước chưa được lưu.'));
-      return;
-    }
     if (savingProfile) return;
 
     setSavingProfile(true);
     try {
-      const avatarUrl = /^https?:\/\//i.test(form.avatarUrl) ? form.avatarUrl : undefined;
+      // PUT /users/me luôn ghi đè avatarUrl (không gửi = xóa ảnh) và chỉ nhận link http đầy đủ,
+      // nên ảnh đã tải lên (/api/users/...) không gửi lại được. Vì vậy:
+      // 1) chưa chọn ảnh mới mà đang có ảnh đã tải lên → giữ lại file ảnh hiện tại để tải lại
+      // 2) cập nhật tên/email trước, 3) rồi mới tải ảnh lên (PUT /users/me/avatar)
+      let fileToUpload = avatarFile ? await compressImage(avatarFile) : null;
+      if (!fileToUpload && isProtectedApiPath(user?.avatarUrl)) {
+        fileToUpload = await getCurrentAvatarFile(user.avatarUrl);
+      }
+      const absoluteAvatarUrl = /^https?:\/\//i.test(form.avatarUrl) ? form.avatarUrl : undefined;
       const data = await userApi.updateProfile({
         fullName: form.fullName.trim(),
         email: form.email.trim(),
-        avatarUrl,
+        avatarUrl: absoluteAvatarUrl,
       });
-      updateUser(
-        data ?? { ...form, fullName: form.fullName.trim(), ...(avatarUrl ? { avatarUrl } : {}) },
-      );
+      updateUser(data ?? { ...form, fullName: form.fullName.trim() });
+      if (fileToUpload) {
+        const { avatarUrl: uploadedUrl } = await userApi.uploadAvatar(fileToUpload);
+        updateUser({ avatarUrl: uploadedUrl });
+        setForm((f) => ({ ...f, avatarUrl: uploadedUrl }));
+        setAvatarFile(null);
+        setPreview(null);
+      }
       toast.success(t('Cập nhật hồ sơ thành công'));
     } catch (err) {
       toast.error(getErrorMessage(err, t('Cập nhật hồ sơ thất bại')));
@@ -306,7 +324,9 @@ export default function ProfilePage() {
     }
   };
 
-  const avatarSrc = preview || user?.avatarUrl;
+  // Ảnh đại diện đã lưu là "/api/users/..." cần token, nên tải qua useAvatarSrc
+  const savedAvatarSrc = useAvatarSrc(user?.avatarUrl);
+  const avatarSrc = preview || savedAvatarSrc;
   const strength = getPasswordStrength(passwords.newPassword);
 
   return (
@@ -424,27 +444,7 @@ export default function ProfilePage() {
             />
           </div>
 
-          <div>
-            <label htmlFor="gender" className="form-label">
-              {t('Giới tính')}
-            </label>
-            <select
-              id="gender"
-              className="form-select"
-              value={form.gender}
-              disabled
-              title={t('Backend chưa hỗ trợ cập nhật giới tính')}
-              aria-describedby="gender-api-note"
-            >
-              <option value="Nam">{t('Nam')}</option>
-              <option value="Nữ">{t('Nữ')}</option>
-              <option value="Khác">{t('Khác')}</option>
-            </select>
-            <div id="gender-api-note" className="form-text">
-              {t('Chưa thể cập nhật vì API hồ sơ chưa có trường giới tính.')}
-            </div>
-          </div>
-
+          {/* Bỏ ô Giới tính: BE không có trường này nên ô chỉ hiện mà không lưu được */}
           <div className="profile-submit">
             <LoadingButton
               type="submit"

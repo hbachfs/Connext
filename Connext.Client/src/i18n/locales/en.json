@@ -609,5 +609,9 @@
   "Thử tìm bằng tên khác hoặc số điện thoại đầy đủ.": "Try another name or the full phone number.",
   "Người dùng đăng ký sẽ xuất hiện ở đây.": "Registered users will appear here.",
   "Trang {{page}}/{{total}}": "Page {{page}}/{{total}}",
-  "Trang sau": "Next page"
+  "Trang sau": "Next page",
+  "Đã xem": "Seen",
+  "Chỉ chuyển tiếp được tin chữ, ảnh và file.": "Only text, image and file messages can be forwarded.",
+  "Ảnh nhóm tối đa 5MB": "Group photo must be 5MB or smaller",
+  "Đang tải ảnh lên...": "Uploading photo..."
 }

@@ -145,11 +145,14 @@ function requiresVideo(description) {
 }
 
 async function handleOffer(conversationId, fromUserId, payload) {
-  if (
-    !sameId(conversationId, state().convId) ||
-    !['connecting', 'incoming'].includes(state().status)
-  )
+  if (!sameId(conversationId, state().convId)) return;
+  // BE gửi offer tới mọi tab của người nhận. Tab còn đang đổ chuông nghĩa là người dùng đã
+  // nghe máy ở tab/thiết bị khác: chỉ tắt chuông, KHÔNG gọi EndCall (sẽ cắt cuộc gọi kia).
+  if (state().status === 'incoming') {
+    finish();
     return;
+  }
+  if (state().status !== 'connecting' || !pc) return;
   try {
     const offer = parse(payload);
     if (requiresVideo(offer) && !localStream?.getVideoTracks().length) {

@@ -55,6 +55,9 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<IMessageExtrasService, MessageExtrasService>(); // bổ sung API còn thiếu cho FE
+builder.Services.AddScoped<IUserAccountService, UserAccountService>(); // bổ sung API còn thiếu cho FE
+builder.Services.AddScoped<IGroupAvatarService, GroupAvatarService>(); // bổ sung API còn thiếu cho FE
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();

@@ -1,5 +1,4 @@
 import axiosClient from './axiosClient';
-import i18n from '../i18n/index.js';
 import { mapFriend, mapFriendRequest } from './mappers';
 import { expectArrayResponse, expectFriendRequestBuckets } from './response';
 
@@ -83,26 +82,24 @@ export async function getSentFriendRequests() {
 
 // ===== Các API chưa có trong hợp đồng =====
 
-// TODO(API): Thu hồi lời mời kết bạn đã gửi.
-// Input: requestId (uuid) | Output: 200 OK
+// DELETE /api/Contacts/requests/{requestId} — thu hồi lời mời mình đã gửi
 export async function cancelFriendRequest(requestId) {
-  void requestId;
-  // await axiosClient.delete(`/Contacts/requests/${requestId}`);
-  throw new Error(i18n.t('Backend chưa có API thu hồi lời mời kết bạn'));
+  await axiosClient.delete(`/Contacts/requests/${requestId}`);
 }
 
-// TODO(API): Lấy danh sách gợi ý kết bạn.
-// Input: none | Output: Array<{ id, name, phone?, mutualFriends?, avatarUrl? }>
+// GET /api/Contacts/suggestions — bạn của bạn (nhiều bạn chung trước), thiếu thì bù người dùng khác
 export async function getFriendSuggestions() {
-  // const { data } = await axiosClient.get('/Contacts/suggestions');
-  // return (data ?? []).map(mapFriend);
-  throw new Error(i18n.t('Backend chưa có API gợi ý kết bạn'));
+  const { data } = await axiosClient.get('/Contacts/suggestions');
+  return expectArrayResponse(data, '/Contacts/suggestions')
+    .map((raw) => {
+      const friend = mapFriend(raw);
+      return friend && { ...friend, mutualFriends: raw.mutualFriends ?? 0 };
+    })
+    .filter(Boolean);
 }
 
-// TODO(API): Lấy danh sách người dùng đã chặn (Swagger mới có POST/DELETE /api/Contacts/blocks/{userId}).
-// Input: none | Output: Array<{ id, name, phone?, avatarUrl? }>
+// GET /api/Contacts/blocks — danh sách người mình đã chặn
 export async function getBlockedUsers() {
-  // const { data } = await axiosClient.get('/Contacts/blocks');
-  // return (data ?? []).map(mapFriend);
-  throw new Error(i18n.t('Backend chưa có API lấy danh sách người bị chặn'));
+  const { data } = await axiosClient.get('/Contacts/blocks');
+  return expectArrayResponse(data, '/Contacts/blocks').map(mapFriend).filter(Boolean);
 }

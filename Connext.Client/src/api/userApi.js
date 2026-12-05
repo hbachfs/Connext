@@ -1,6 +1,7 @@
 import axiosClient from './axiosClient';
 import { normalizeUser } from './authApi';
 import i18n from '../i18n/index.js';
+import { formatFullDateTime } from '../utils/format';
 
 // GET /api/users?page=&pageSize=&search= — danh sách người dùng (trừ chính mình), có phân trang
 // BE trả về { items: [{ id, displayName, avatarUrl, isOnline }], page, pageSize, totalCount }
@@ -49,18 +50,16 @@ export async function updateProfile({ fullName, displayName, email, avatarUrl })
   return normalizeUser(data) ?? payload;
 }
 
-// TODO(API): Swagger hiện chỉ nhận avatarUrl trong PUT /api/users/me, chưa có endpoint upload avatar riêng.
-// Khi BE bổ sung endpoint upload avatar thì bỏ comment và trả về { avatarUrl }.
-// Input: File (ảnh đại diện) | Output: { avatarUrl: string }
+// PUT /api/users/me/avatar (multipart/form-data, field: file) → { avatarUrl }
+// BE nhận JPG/PNG/GIF/WEBP tối đa 5 MB; avatarUrl dạng /api/users/{id}/avatar/{file}, cần token để xem.
 export async function uploadAvatar(file) {
-  void file;
-  // const form = new FormData();
-  // form.append('file', file);
-  // const { data } = await axiosClient.post('/users/me/avatar', form, {
-  //   headers: { 'Content-Type': 'multipart/form-data' },
-  // });
-  // return data; // { avatarUrl }
-  throw new Error(i18n.t('Backend chưa có API tải ảnh đại diện lên'));
+  const form = new FormData();
+  // Truyền tên file để BE đọc được đuôi .png/.jpg (ảnh nén là Blob, không có tên)
+  form.append('file', file, file.name);
+  const { data } = await axiosClient.put('/users/me/avatar', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data; // { avatarUrl }
 }
 
 // PUT /api/users/me/password — body: { currentPassword, newPassword }
@@ -72,43 +71,33 @@ export async function changePassword({ currentPassword, newPassword }) {
   return data;
 }
 
-// TODO(API): Lấy danh sách phiên/thiết bị đang đăng nhập.
-// Input: none | Output: Array<{ id, deviceName, lastActiveAt, current }>
+// GET /api/users/me/sessions — các thiết bị đang đăng nhập (current = thiết bị này)
 export async function getActiveSessions() {
-  // const { data } = await axiosClient.get('/users/me/sessions');
-  // return data;
-  throw new Error(i18n.t('Backend chưa có API liệt kê thiết bị đang đăng nhập'));
+  const { data } = await axiosClient.get('/users/me/sessions');
+  return (Array.isArray(data) ? data : []).map((session) => ({
+    ...session,
+    lastActiveAt: formatFullDateTime(session.lastActiveAt),
+  }));
 }
 
-// TODO(API): Thu hồi một phiên đăng nhập.
-// Input: sessionId | Output: 204 No Content
+// DELETE /api/users/me/sessions/{sessionId} — đăng xuất thiết bị đó (token của nó hết dùng được)
 export async function revokeSession(sessionId) {
-  void sessionId;
-  // await axiosClient.delete(`/users/me/sessions/${sessionId}`);
-  throw new Error(i18n.t('Backend chưa có API thu hồi thiết bị đăng nhập'));
+  await axiosClient.delete(`/users/me/sessions/${sessionId}`);
 }
 
-// TODO(API): Xóa tài khoản sau xác nhận mật khẩu.
-// Input: { currentPassword } | Output: 204 No Content
+// DELETE /api/users/me — body: { currentPassword }
 export async function deleteAccount({ currentPassword }) {
-  void currentPassword;
-  // await axiosClient.delete('/users/me', { data: { currentPassword } });
-  throw new Error(i18n.t('Backend chưa có API xóa tài khoản'));
+  await axiosClient.delete('/users/me', { data: { currentPassword } });
 }
 
-// TODO(API): Lấy cấu hình quyền riêng tư của tài khoản.
-// Input: none | Output: { onlineVisibility, whoCanMessage, whoCanCall }
+// GET /api/users/me/privacy — { onlineVisibility, whoCanMessage, whoCanCall }: Everyone | Friends | Nobody
 export async function getPrivacySettings() {
-  // const { data } = await axiosClient.get('/users/me/privacy');
-  // return data;
-  throw new Error(i18n.t('Backend chưa có API tải cài đặt quyền riêng tư'));
+  const { data } = await axiosClient.get('/users/me/privacy');
+  return data;
 }
 
-// TODO(API): Lưu cấu hình quyền riêng tư.
-// Input: { onlineVisibility, whoCanMessage, whoCanCall } | Output: saved settings
+// PUT /api/users/me/privacy — lưu và trả lại cài đặt đã lưu
 export async function updatePrivacySettings(settings) {
-  void settings;
-  // const { data } = await axiosClient.put('/users/me/privacy', settings);
-  // return data;
-  throw new Error(i18n.t('Backend chưa có API lưu cài đặt quyền riêng tư'));
+  const { data } = await axiosClient.put('/users/me/privacy', settings);
+  return data;
 }
