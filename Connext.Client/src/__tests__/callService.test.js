@@ -131,4 +131,18 @@ describe('call service', () => {
     expect(notifyMissedCall).toHaveBeenCalledWith({ id: 'user-1', name: 'Alex' }, 'conv-1');
     expect(useCallStore.getState().status).toBe('ended');
   });
+
+  it('stops ringing without ending the call when it was answered in another tab', async () => {
+    const handlers = new Map();
+    registerCallHandlers({
+      on: (event, handler) => handlers.set(event, handler),
+    });
+    handlers.get(HUB_EVENT.callIncoming)('conv-1', 'user-1');
+    expect(useCallStore.getState().status).toBe('incoming');
+
+    await handlers.get(HUB_EVENT.offer)('conv-1', 'user-1', { type: 'offer', sdp: '' });
+
+    expect(useCallStore.getState().status).toBe('idle');
+    expect(invoke).not.toHaveBeenCalledWith(HUB_METHOD.endCall, 'conv-1', 'user-1');
+  });
 });

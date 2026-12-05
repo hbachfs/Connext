@@ -1102,6 +1102,10 @@ a:hover {
   align-self: flex-end;
   display: flex;
   align-items: center;
+  /* Nằm trong Footer của Virtuoso (không phải flex) nên căn phải bằng justify-content */
+  justify-content: flex-end;
+  width: 100%;
+  padding-right: 16px;
   min-height: 20px;
   margin-top: -4px;
   font-size: 11px;
@@ -2517,6 +2521,11 @@ a:hover {
 /* Tin nhắn nâng cao */
 .msg-system {
   align-self: center;
+  /* Virtuoso bọc mỗi tin trong 1 khối riêng nên align-self không có tác dụng:
+     tự co theo nội dung và căn giữa, tránh thanh cuộc gọi kéo dài hết khung chat */
+  width: fit-content;
+  max-width: 90%;
+  margin: 6px auto;
   background: var(--cnx-surface);
   border: 1px solid var(--cnx-border);
   color: var(--cnx-muted);
@@ -2817,6 +2826,22 @@ a:hover {
   left: 0;
 }
 
+/* Điện thoại: nút "⋯" nằm sát mép màn hình, mở menu về phía bong bóng tin nhắn
+   (vào trong màn hình) để không bị cắt mất chữ */
+@media (max-width: 768px) {
+  .msg-ctx-menu.right {
+    right: auto;
+    left: 0;
+  }
+  .msg-ctx-menu.left {
+    left: auto;
+    right: 0;
+  }
+  .msg-ctx-menu {
+    max-width: calc(100vw - 24px);
+  }
+}
+
 .msg-ctx-menu button {
   display: flex;
   align-items: center;
@@ -3080,6 +3105,25 @@ a:hover {
 
 .composer-emoji-wrap {
   position: relative;
+}
+
+/* Thư viện emoji-picker-react tự đặt position: relative cho .EmojiPickerReact (nạp sau CSS này),
+   làm khung emoji nằm chen vào hàng nhập tin. Tăng độ ưu tiên để khung luôn nổi phía trên ô nhập. */
+.composer-emoji-wrap .emoji-picker-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 60;
+}
+
+/* Điện thoại: neo theo màn hình, cách đều hai mép, nằm trên thanh nhập và thanh điều hướng */
+@media (max-width: 768px) {
+  .composer-emoji-wrap .emoji-picker-popover {
+    position: fixed;
+    left: 12px;
+    right: auto;
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .emoji-picker-popover {

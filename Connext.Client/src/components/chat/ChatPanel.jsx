@@ -13,6 +13,7 @@ import {
 import { Virtuoso } from 'react-virtuoso';
 import { useNavigate } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
+import { useFriendStore } from '../../store/friendStore';
 import { useCallStore } from '../../store/callStore';
 import { useAuthStore } from '../../store/authStore';
 import { toast, useUiStore } from '../../store/uiStore';
@@ -99,14 +100,36 @@ function MessageStatus({ status }) {
   const { t } = useTranslation();
   if (!status || status === 'sending' || status === 'failed')
     return <div className="msg-status"></div>;
-  return <div className="msg-status">{t(status === 'sent' ? 'Đã gửi' : 'Đã nhận')}</div>;
+  const label = { sent: 'Đã gửi', delivered: 'Đã nhận', seen: 'Đã xem' }[status] ?? 'Đã nhận';
+  return <div className="msg-status">{t(label)}</div>;
 }
 
 export default function ChatPanel({ onOpenImage, targetMessageId, targetConversationId }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const currentConvId = useChatStore((s) => s.currentConvId);
-  const conv = useChatStore((s) => s.conversations.find((c) => sameId(c.id, s.currentConvId)));
+  const storedConv = useChatStore((s) =>
+    s.conversations.find((c) => sameId(c.id, s.currentConvId)),
+  );
+  // Danh sách hội thoại của BE không có trạng thái online, nên lấy từ danh sách bạn bè
+  // (cập nhật realtime qua OnlineChanged): khớp theo recipientId, hoặc tên hội thoại 1-1
+  const peerFriend = useFriendStore((s) =>
+    storedConv && !storedConv.isGroup
+      ? s.friends.find(
+          (f) =>
+            (storedConv.recipientId && sameId(f.id, storedConv.recipientId)) ||
+            (f.name && f.name === storedConv.name),
+        )
+      : null,
+  );
+  const conv =
+    storedConv && peerFriend && storedConv.online === undefined
+      ? {
+          ...storedConv,
+          online: Boolean(peerFriend.online),
+          status: peerFriend.online ? t('Đang hoạt động') : t('Ngoại tuyến'),
+        }
+      : storedConv;
   const messages = useChatStore((s) => s.messages);
   const pinnedMessages = useChatStore((s) => s.pinnedMessages);
   const hasMore = useChatStore((s) => s.hasMore);
@@ -134,6 +157,7 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
   const clearEditingMessage = useChatStore((s) => s.clearEditingMessage);
   const recallMessageLocal = useChatStore((s) => s.recallMessageLocal);
   const deleteMessageLocal = useChatStore((s) => s.deleteMessageLocal);
+  const editMessageLocal = useChatStore((s) => s.editMessageLocal);
   const pinMessageLocal = useChatStore((s) => s.pinMessageLocal);
   const unpinMessageLocal = useChatStore((s) => s.unpinMessageLocal);
   const updatePollLocal = useChatStore((s) => s.updatePollLocal);
@@ -345,7 +369,10 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
     if (editingMessage) {
       const targetId = editingMessage.id;
       try {
-        await chatApi.editMessage(currentConvId, targetId, value);
+        const saved = await chatApi.editMessage(currentConvId, targetId, value);
+        editMessageLocal(currentConvId, targetId, saved?.content ?? value, saved?.editedAt);
+        setEditingMessage(null);
+        setText('');
       } catch (err) {
         toast.error(getErrorMessage(err, t('Không thể chỉnh sửa tin nhắn')));
       }
@@ -537,14 +564,16 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
     [currentConvId, recallMessageLocal],
   );
 
+  // Ẩn tin chỉ ở phía mình: lưu ở BE (mọi thiết bị đều ẩn), người khác vẫn thấy
   const handleDeleteForMe = useCallback(
-    (m) => {
-      const persisted = deleteMessageLocal(currentConvId, m.id);
-      toast.info(
-        persisted
-          ? t('Đã ẩn tin nhắn ở phía bạn trên thiết bị này')
-          : t('Đã ẩn tin nhắn trong phiên này; không thể lưu lựa chọn vào thiết bị'),
-      );
+    async (m) => {
+      try {
+        await chatApi.deleteMessageForMe(currentConvId, m.id);
+        deleteMessageLocal(currentConvId, m.id);
+        toast.info(t('Đã xóa tin nhắn ở phía bạn'));
+      } catch (err) {
+        toast.error(getErrorMessage(err, t('Không thể xóa tin nhắn')));
+      }
     },
     [currentConvId, deleteMessageLocal],
   );

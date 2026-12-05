@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '../common/Avatar.jsx';
 import ConfirmModal from '../common/ConfirmModal.jsx';
-import LoadingButton from '../common/LoadingButton.jsx';
+import { compressImage } from '../../utils/compressImage';
 import { useChatStore } from '../../store/chatStore';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from '../../store/uiStore';
@@ -89,9 +89,6 @@ export default function ConversationInfoPanel({ onClose }) {
   const [nameValue, setNameValue] = useState('');
   const [nameBusy, setNameBusy] = useState(false);
   const nameInputRef = useRef(null);
-  const [editingAvatar, setEditingAvatar] = useState(false);
-  const [avatarUrlValue, setAvatarUrlValue] = useState('');
-  const [avatarError, setAvatarError] = useState('');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef(null);
 
@@ -140,14 +137,6 @@ export default function ConversationInfoPanel({ onClose }) {
     }
   }, [editingName, conv?.name]);
 
-  useEffect(() => {
-    if (editingAvatar) {
-      setAvatarUrlValue(conv?.avatarUrl || '');
-      setAvatarError('');
-      requestAnimationFrame(() => avatarInputRef.current?.focus());
-    }
-  }, [editingAvatar, conv?.avatarUrl]);
-
   if (!conv) return null;
 
   const isGroup = conv.isGroup;
@@ -186,30 +175,26 @@ export default function ConversationInfoPanel({ onClose }) {
     }
   };
 
-  const handleSaveAvatar = async (event) => {
-    event.preventDefault();
-    const url = avatarUrlValue.trim();
-    let parsed;
-    try {
-      parsed = new URL(url);
-    } catch {
-      setAvatarError(t('Vui lòng nhập URL ảnh hợp lệ'));
-      avatarInputRef.current?.focus();
+  // Chọn ảnh từ máy → nén → PUT /Conversations/{id}/avatar/upload (chỉ quản trị viên)
+  const handleGroupAvatarFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || avatarBusy) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error(t('Vui lòng chọn tệp hình ảnh hợp lệ'));
       return;
     }
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      setAvatarError(t('URL ảnh phải bắt đầu bằng http:// hoặc https://'));
-      avatarInputRef.current?.focus();
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t('Ảnh nhóm tối đa 5MB'));
       return;
     }
-    if (avatarBusy) return;
-
     setAvatarBusy(true);
-    setAvatarError('');
     try {
-      await chatApi.updateGroupAvatar(currentConvId, url);
-      updateConversationLocal(currentConvId, { avatarUrl: url });
-      setEditingAvatar(false);
+      const { avatarUrl } = await chatApi.uploadGroupAvatar(
+        currentConvId,
+        await compressImage(file),
+      );
+      updateConversationLocal(currentConvId, { avatarUrl });
       toast.success(t('Đã cập nhật ảnh nhóm'));
     } catch (error) {
       toast.error(getErrorMessage(error, t('Không thể cập nhật ảnh nhóm')));
@@ -313,58 +298,25 @@ export default function ConversationInfoPanel({ onClose }) {
         <div className="conv-info-avatar-wrap">
           <Avatar src={conv.avatarUrl} name={conv.name} size={72} className="conv-info-avatar" />
         </div>
-        {isGroup &&
-          isAdmin &&
-          (editingAvatar ? (
-            <form className="conv-avatar-edit" onSubmit={handleSaveAvatar}>
-              <label htmlFor="conv-avatar-url">{t('URL ảnh nhóm')}</label>
-              <input
-                ref={avatarInputRef}
-                id="conv-avatar-url"
-                type="url"
-                value={avatarUrlValue}
-                maxLength={2048}
-                aria-invalid={Boolean(avatarError)}
-                aria-describedby={avatarError ? 'conv-avatar-error' : 'conv-avatar-help'}
-                onChange={(event) => {
-                  setAvatarUrlValue(event.target.value);
-                  if (avatarError) setAvatarError('');
-                }}
-                disabled={avatarBusy}
-              />
-              {avatarError ? (
-                <div id="conv-avatar-error" className="field-error" role="alert">
-                  {avatarError}
-                </div>
-              ) : (
-                <div id="conv-avatar-help" className="form-text">
-                  {t('API hiện nhận URL ảnh; backend chưa có endpoint upload ảnh.')}
-                </div>
-              )}
-              <div className="conv-avatar-actions">
-                <button
-                  type="button"
-                  className="btn btn-gray btn-sm"
-                  disabled={avatarBusy}
-                  onClick={() => setEditingAvatar(false)}
-                >
-                  {t('Hủy')}
-                </button>
-                <LoadingButton
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  loading={avatarBusy}
-                  loadingText={t('Đang lưu...')}
-                >
-                  {t('Lưu')}
-                </LoadingButton>
-              </div>
-            </form>
-          ) : (
-            <button type="button" className="btn-link" onClick={() => setEditingAvatar(true)}>
-              {t('Đổi ảnh nhóm')}
+        {isGroup && isAdmin && (
+          <>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              className="hidden"
+              onChange={handleGroupAvatarFile}
+            />
+            <button
+              type="button"
+              className="btn-link"
+              disabled={avatarBusy}
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              {avatarBusy ? t('Đang tải ảnh lên...') : t('Đổi ảnh nhóm')}
             </button>
-          ))}
+          </>
+        )}
         {editingName ? (
           <div className="conv-info-name-edit">
             <input

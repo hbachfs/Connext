@@ -2,6 +2,15 @@ import { format, isToday, isYesterday } from 'date-fns';
 import { enUS, vi } from 'date-fns/locale';
 import i18n from '../i18n/index.js';
 
+// BE trả giờ UTC nhưng nhiều chỗ thiếu hậu tố "Z" (vd "2026-12-05T03:23:26.42"), trình duyệt sẽ
+// hiểu nhầm là giờ địa phương và lệch 7 tiếng. Chuỗi ISO không có múi giờ thì coi là UTC.
+export function toDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)) {
+    return new Date(value + 'Z');
+  }
+  return new Date(value);
+}
+
 function getDateLocale() {
   return i18n.resolvedLanguage?.startsWith('vi') ? vi : enUS;
 }
@@ -10,7 +19,7 @@ function getDateLocale() {
 export function formatTime(value) {
   if (!value) return '';
   if (typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value)) return value;
-  const d = new Date(value);
+  const d = toDate(value);
   if (Number.isNaN(d.getTime())) return '';
   return format(d, 'HH:mm', { locale: getDateLocale() });
 }
@@ -25,7 +34,7 @@ export function getDateKey(value) {
   if (typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value)) {
     return format(new Date(), 'yyyy-MM-dd', { locale: getDateLocale() });
   }
-  const d = new Date(value);
+  const d = toDate(value);
   if (Number.isNaN(d.getTime())) return 'today';
   return format(d, 'yyyy-MM-dd', { locale: getDateLocale() });
 }
@@ -34,7 +43,7 @@ export function getDateKey(value) {
 export function formatDateDivider(value) {
   if (!value) return i18n.t('Hôm nay');
   if (typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value)) return i18n.t('Hôm nay');
-  const d = new Date(value);
+  const d = toDate(value);
   if (Number.isNaN(d.getTime())) return i18n.t('Hôm nay');
 
   if (isToday(d)) return i18n.t('Hôm nay');
@@ -48,7 +57,7 @@ export function formatFullDateTime(value) {
   if (typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value)) {
     return i18n.t('{{time}} · Hôm nay', { time: value });
   }
-  const d = new Date(value);
+  const d = toDate(value);
   if (Number.isNaN(d.getTime())) return '';
   return format(d, "HH:mm '·' dd/MM/yyyy", { locale: getDateLocale() });
 }
@@ -72,8 +81,8 @@ export function isSameSenderGroup(prevMsg, currMsg) {
     return false;
   }
 
-  const t1 = new Date(prevMsg.time).getTime();
-  const t2 = new Date(currMsg.time).getTime();
+  const t1 = toDate(prevMsg.time).getTime();
+  const t2 = toDate(currMsg.time).getTime();
   if (!Number.isNaN(t1) && !Number.isNaN(t2)) {
     return Math.abs(t2 - t1) <= 5 * 60 * 1000;
   }
@@ -132,7 +141,7 @@ export function formatFileSize(bytes = 0) {
 // "Hoạt động 5 phút trước"...
 export function formatLastSeen(lastSeen) {
   if (!lastSeen) return i18n.t('Ngoại tuyến');
-  const minutes = Math.floor((Date.now() - new Date(lastSeen).getTime()) / 60000);
+  const minutes = Math.floor((Date.now() - toDate(lastSeen).getTime()) / 60000);
   if (Number.isNaN(minutes)) return i18n.t('Ngoại tuyến');
   if (minutes < 1) return i18n.t('Vừa mới hoạt động');
   if (minutes < 60) return i18n.t('Hoạt động {{count}} phút trước', { count: minutes });
