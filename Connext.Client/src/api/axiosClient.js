@@ -1,14 +1,15 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { API_BASE_URL } from '../config';
 
 // Chuẩn hóa baseURL để luôn trỏ đúng /api dù .env cấu hình có hay không có hậu tố /api
 function normalizeBaseUrl(rawUrl) {
-  const base = (rawUrl || 'http://localhost:5232/api').replace(/\/+$/, '');
+  const base = rawUrl.replace(/\/+$/, '');
   return base.endsWith('/api') ? base : `${base}/api`;
 }
 
 const axiosClient = axios.create({
-  baseURL: normalizeBaseUrl(import.meta.env.VITE_API_URL),
+  baseURL: normalizeBaseUrl(API_BASE_URL),
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
 });
