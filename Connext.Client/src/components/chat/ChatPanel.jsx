@@ -410,12 +410,21 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
 
         try {
           const uploadFile = isImage ? await compressImage(file) : file;
-          const uploaded = await chatApi.uploadFile(currentConvId, uploadFile, (evt) => {
-            if (evt.total) {
-              const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
-              updateMessageUploadProgress(tempMsg.id, pct);
-            }
-          });
+          const { message: saved, media: uploaded } = await chatApi.uploadFile(
+            currentConvId,
+            uploadFile,
+            (evt) => {
+              if (evt.total) {
+                const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
+                updateMessageUploadProgress(tempMsg.id, pct);
+              }
+            },
+          );
+          if (saved) {
+            // BE đã tạo tin nhắn: thay tin tạm bằng tin thật, giữ ảnh cục bộ để hiện ngay
+            replaceMessage(tempMsg.id, { ...saved, fileUrl: localUrl, uploadProgress: 100 });
+            continue;
+          }
           if (!uploaded?.id) {
             throw new Error(t('Máy chủ không trả về mã tệp sau khi tải lên'));
           }

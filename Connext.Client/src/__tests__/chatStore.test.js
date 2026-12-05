@@ -25,6 +25,19 @@ describe('chat store', () => {
     });
   });
 
+  it('loads the newest message page as soon as a conversation opens', async () => {
+    chatApi.getMessages.mockResolvedValue({
+      items: [{ id: 'msg-1', content: 'hello', mine: false }],
+      hasMore: false,
+      nextCursor: 'msg-1',
+    });
+
+    await act(async () => useChatStore.getState().openConversation('conv-1'));
+
+    expect(chatApi.getMessages).toHaveBeenCalledWith('conv-1', PAGE_SIZE, null);
+    expect(useChatStore.getState().messages.map((message) => message.id)).toEqual(['msg-1']);
+  });
+
   it('loads one backend-supported message page and deduplicates messages', async () => {
     useChatStore.setState({ currentConvId: 'conv-1' });
     chatApi.getMessages.mockResolvedValue({

@@ -22,15 +22,25 @@ const MESSAGE_TYPE_TO_UI = Object.freeze({
   Poll: 'poll',
 });
 
+// Thứ tự giống enum MessageType của BE: Text = 0, Image = 1, File = 2, Call = 3, Poll = 4.
+// BE chưa bật JsonStringEnumConverter nên REST và SignalR trả/nhận số; vẫn nhận cả dạng chữ.
+const MESSAGE_TYPE_NAMES = Object.freeze(['Text', 'Image', 'File', 'Call', 'Poll']);
+
+function toUiMessageType(value) {
+  const name = typeof value === 'number' ? MESSAGE_TYPE_NAMES[value] : value;
+  return MESSAGE_TYPE_TO_UI[name];
+}
+
 const MESSAGE_TYPE_TO_API = Object.freeze({
-  text: 'Text',
-  image: 'Image',
-  file: 'File',
+  text: 0,
+  image: 1,
+  file: 2,
 });
 
+// Gửi số để BE đọc được dù có hay không có JsonStringEnumConverter
 export function toApiMessageType(type) {
   const apiType = MESSAGE_TYPE_TO_API[type];
-  if (!apiType) throw new Error(`Loại tin nhắn "${type}" chưa được backend hỗ trợ`);
+  if (apiType === undefined) throw new Error(`Loại tin nhắn "${type}" chưa được backend hỗ trợ`);
   return apiType;
 }
 
@@ -85,7 +95,7 @@ export function mapPoll(raw) {
 
 export function mapMessage(raw, conversationId) {
   if (!raw) return null;
-  const type = MESSAGE_TYPE_TO_UI[raw.type];
+  const type = toUiMessageType(raw.type);
   if (!type) throw new Error(`Kiểu tin nhắn từ máy chủ không hợp lệ: ${raw.type}`);
 
   const currentUserId = useAuthStore.getState().user?.id;
@@ -107,13 +117,16 @@ export function mapMessage(raw, conversationId) {
     status: mine ? (deliveredToUserIds.length > 0 ? 'delivered' : 'sent') : null,
     deliveredToUserIds,
     reactions: mapReactions(raw.reactions, currentUserId),
-    mediaId: raw.mediaId ?? null,
+    // Tin Image/File của BE có media { id, fileName, size }
+    mediaId: raw.mediaId ?? raw.media?.id ?? null,
+    fileName: raw.fileName ?? raw.media?.fileName,
+    fileSize: raw.fileSize ?? raw.media?.size,
     replyTo: reply
       ? {
           id: reply.id,
           senderName: reply.senderDisplayName ?? '',
           content: reply.content ?? '',
-          type: MESSAGE_TYPE_TO_UI[reply.type] ?? 'text',
+          type: toUiMessageType(reply.type) ?? 'text',
         }
       : null,
     recalled: Boolean(raw.isDeleted),
@@ -128,7 +141,8 @@ export function mapMessage(raw, conversationId) {
 export function mapConversation(raw) {
   if (!raw) return null;
   const last = raw.lastMessage;
-  const lastMessageType = last?.type ? MESSAGE_TYPE_TO_UI[last.type] : undefined;
+  // type = 0 (Text) là falsy nên phải so với null, không dùng last?.type ?
+  const lastMessageType = last?.type != null ? toUiMessageType(last.type) : undefined;
   const members = Array.isArray(raw.members)
     ? raw.members.map((member) => ({
         ...member,

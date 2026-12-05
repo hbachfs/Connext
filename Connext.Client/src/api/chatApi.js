@@ -31,14 +31,19 @@ export async function getMessages(convId, pageSize = 20, before = null) {
 }
 
 // POST /api/Conversations/{conversationId}/files (multipart/form-data, field: file)
+// BE mới tự tạo tin nhắn Image/File và trả về tin nhắn đó (có trường media).
+// BE cũ chỉ trả thông tin file. Luôn trả về { message, media } để ChatPanel xử lý cả hai.
 export async function uploadFile(convId, file, onUploadProgress) {
   const form = new FormData();
-  form.append('file', file);
+  // Ảnh sau khi nén là Blob: phải truyền tên file, nếu không trình duyệt gửi tên "blob"
+  // (không có đuôi .png/.jpg) và BE từ chối vì không nhận ra định dạng
+  form.append('file', file, file.name);
   const { data } = await axiosClient.post(`/Conversations/${convId}/files`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
     onUploadProgress,
   });
-  return mapMedia(data);
+  if (data?.media) return { message: mapMessage(data, convId), media: mapMedia(data.media) };
+  return { message: null, media: mapMedia(data) };
 }
 
 // POST /api/Conversations/{conversationId}/read

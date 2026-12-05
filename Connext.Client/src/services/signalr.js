@@ -15,6 +15,7 @@ import { getErrorMessage } from '../utils/error';
 import { sameId } from '../utils/format';
 import { getConnection, invoke, isConnected, setConnection } from './hub';
 import { HUB_EVENT, HUB_METHOD } from './hubEvents';
+import { API_BASE_URL } from '../config';
 import { registerCallHandlers } from './callService';
 import { notifyBackgroundMessage } from './notifications';
 import i18n from '../i18n/index.js';
@@ -27,8 +28,8 @@ let readTimer = null;
 let queuedReadConversationId = null;
 
 function getHubUrl() {
-  const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5232/api').replace(/\/+$/, '');
-  const origin = apiUrl.replace(/\/api$/i, '');
+  // API_BASE_URL = '/api' trên server → hub là '/hubs/chat' cùng tên miền
+  const origin = API_BASE_URL.replace(/\/+$/, '').replace(/\/api$/i, '');
   return `${origin}/hubs/chat`;
 }
 
