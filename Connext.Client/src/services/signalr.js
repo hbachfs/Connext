@@ -27,7 +27,8 @@ let readTimer = null;
 let queuedReadConversationId = null;
 
 function getHubUrl() {
-  const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5232/api').replace(/\/+$/, '');
+  const defaultUrl = import.meta.env.PROD ? '/api' : 'http://localhost:5232/api';
+  const apiUrl = (import.meta.env.VITE_API_URL || defaultUrl).replace(/\/+$/, '');
   const origin = apiUrl.replace(/\/api$/i, '');
   return `${origin}/hubs/chat`;
 }

@@ -3,7 +3,8 @@ import { useAuthStore } from '../store/authStore';
 
 // Chuẩn hóa baseURL để luôn trỏ đúng /api dù .env cấu hình có hay không có hậu tố /api
 function normalizeBaseUrl(rawUrl) {
-  const base = (rawUrl || 'http://localhost:5232/api').replace(/\/+$/, '');
+  const defaultUrl = import.meta.env.PROD ? '/api' : 'http://localhost:5232/api';
+  const base = (rawUrl || defaultUrl).replace(/\/+$/, '');
   return base.endsWith('/api') ? base : `${base}/api`;
 }
 

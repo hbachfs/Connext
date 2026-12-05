@@ -10,7 +10,7 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Mặc định API là `http://localhost:5232/api`; cập nhật `VITE_API_URL` trong `.env` nếu backend chạy ở địa chỉ khác. Hub hiện được nối tại `<API origin>/hubs/chat`. Chỉ mở ứng dụng ra môi trường thật sau khi bật xác thực trong `src/config.js` (`REQUIRE_AUTH = true`).
+Khi chạy local, API mặc định là `http://localhost:5232/api`; cập nhật `VITE_API_URL` trong `.env` nếu backend chạy ở địa chỉ khác. Bản production mặc định gọi API tại `/api` và SignalR tại `/hubs/chat` cùng origin qua Nginx reverse proxy. Xác thực luôn bật (`REQUIRE_AUTH = true`); người dùng cần đăng nhập để có JWT trước khi vào chat và gửi tin.
 
 Các lệnh hiện có:
 
