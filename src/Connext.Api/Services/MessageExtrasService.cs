@@ -180,7 +180,19 @@ public class MessageExtrasService : IMessageExtrasService
                 DisplayName = member.User.DisplayName,
                 AvatarUrl = member.User.AvatarUrl,
                 Role = member.Role == ConversationMemberRole.Admin ? "Admin" : "Member",
-                IsOnline = member.User.IsOnline,
+                IsOnline = member.User.IsOnline &&
+                    (!_context.UserPrivacySettings.Any(setting => setting.UserId == member.UserId) ||
+                     _context.UserPrivacySettings.Any(setting =>
+                         setting.UserId == member.UserId &&
+                         (setting.OnlineVisibility == "Everyone" ||
+                          setting.OnlineVisibility == "Friends" &&
+                          _context.Friendships.Any(friendship =>
+                              friendship.Status == FriendshipStatus.Accepted &&
+                              (friendship.RequesterId == userId && friendship.AddresseeId == member.UserId ||
+                               friendship.RequesterId == member.UserId && friendship.AddresseeId == userId)) &&
+                          !_context.UserBlocks.Any(block =>
+                              block.BlockerId == userId && block.BlockedUserId == member.UserId ||
+                              block.BlockerId == member.UserId && block.BlockedUserId == userId)))),
                 JoinedAt = member.JoinedAt
             })
             .ToListAsync();

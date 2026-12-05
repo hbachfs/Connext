@@ -144,16 +144,25 @@ public class ContactService : IContactService
             .Include(f => f.Addressee)
             .ToListAsync();
 
+        var friendUserIds = friends
+            .Select(friend => friend.RequesterId == userId ? friend.AddresseeId : friend.RequesterId)
+            .ToList();
+        var visibilityByUserId = await _context.UserPrivacySettings
+            .Where(setting => friendUserIds.Contains(setting.UserId))
+            .ToDictionaryAsync(setting => setting.UserId, setting => setting.OnlineVisibility);
+
         return friends.Select(f => {
             var otherUser = f.RequesterId == userId ? f.Addressee : f.Requester;
+            var visibility = visibilityByUserId.GetValueOrDefault(otherUser.Id) ?? "Everyone";
+            var canSeePresence = visibility is "Everyone" or "Friends";
             return new FriendResponseDto
             {
                 Id = f.Id,
                 UserId = otherUser.Id,
                 DisplayName = otherUser.DisplayName,
                 AvatarUrl = otherUser.AvatarUrl,
-                IsOnline = otherUser.IsOnline,
-                LastSeen = otherUser.LastSeen
+                IsOnline = canSeePresence && otherUser.IsOnline,
+                LastSeen = canSeePresence ? otherUser.LastSeen : null
             };
         }).ToList();
     }
@@ -353,19 +362,27 @@ public class ContactService : IContactService
         var users = await _context.Users
             .Where(u => candidateIds.Contains(u.Id))
             .ToListAsync();
+        var visibilityByUserId = await _context.UserPrivacySettings
+            .Where(setting => candidateIds.Contains(setting.UserId))
+            .ToDictionaryAsync(setting => setting.UserId, setting => setting.OnlineVisibility);
         return candidateIds
             .Select(id => users.FirstOrDefault(u => u.Id == id))
             .Where(u => u is not null)
-            .Select(u => new FriendSuggestionDto
+            .Select(u =>
             {
-                Id = u!.Id,
-                UserId = u.Id,
-                DisplayName = u.DisplayName,
-                PhoneNumber = u.PhoneNumber,
-                AvatarUrl = u.AvatarUrl,
-                IsOnline = u.IsOnline,
-                LastSeen = u.LastSeen,
-                MutualFriends = mutualCounts.GetValueOrDefault(u.Id)
+                var visibility = visibilityByUserId.GetValueOrDefault(u!.Id) ?? "Everyone";
+                var canSeePresence = visibility == "Everyone";
+                return new FriendSuggestionDto
+                {
+                    Id = u.Id,
+                    UserId = u.Id,
+                    DisplayName = u.DisplayName,
+                    PhoneNumber = u.PhoneNumber,
+                    AvatarUrl = u.AvatarUrl,
+                    IsOnline = canSeePresence && u.IsOnline,
+                    LastSeen = canSeePresence ? u.LastSeen : null,
+                    MutualFriends = mutualCounts.GetValueOrDefault(u.Id)
+                };
             })
             .ToList();
     }

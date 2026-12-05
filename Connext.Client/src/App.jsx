@@ -17,6 +17,8 @@ const ChatPage = lazy(() => import('./pages/ChatPage.jsx'));
 const ContactsPage = lazy(() => import('./pages/ContactsPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const UsersPage = lazy(() => import('./pages/UsersPage.jsx'));
+const MediaDemo = lazy(() => import('./components/media/MediaDemo.jsx'));
+const UiDemo = import.meta.env.DEV ? lazy(() => import('./components/dev/UiDemo.jsx')) : null;
 
 function PageLoader() {
   const { t } = useTranslation();
@@ -59,6 +61,8 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/change-password" element={<ChangePasswordPage />} />
+          <Route path="/media-demo" element={<MediaDemo />} />
+          {import.meta.env.DEV && UiDemo && <Route path="/dev/ui-demo" element={<UiDemo />} />}
 
           <Route
             element={

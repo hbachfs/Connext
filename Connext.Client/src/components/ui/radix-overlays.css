@@ -1,0 +1,112 @@
+.cnx-tooltip-content,
+.cnx-popover-content,
+.cnx-message-context-content {
+  z-index: 1080;
+  color: var(--cnx-text);
+}
+
+.cnx-tooltip-content {
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border: 1px solid var(--cnx-border);
+  border-radius: 6px;
+  background: var(--cnx-surface);
+  box-shadow: var(--cnx-shadow-md);
+  color: var(--cnx-text);
+  font-size: var(--cnx-text-xs);
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.cnx-popover-content {
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--cnx-border);
+  border-radius: var(--cnx-radius-md);
+  background: var(--cnx-surface);
+  box-shadow: var(--cnx-shadow-md);
+  outline: none;
+}
+
+.cnx-emoji-popover-content {
+  overflow: hidden;
+  padding: 0;
+}
+
+.cnx-emoji-popover-content .emoji-picker-popover {
+  position: static;
+  box-shadow: none;
+}
+
+.cnx-reaction-popover {
+  padding: 4px 8px;
+  border-radius: var(--cnx-radius-pill);
+}
+
+.cnx-reaction-popover .msg-react-bar {
+  position: static;
+  bottom: auto;
+  z-index: auto;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.cnx-user-quick-popover {
+  display: grid;
+  gap: 4px;
+  min-width: 180px;
+  padding: 12px;
+}
+
+.cnx-user-quick-popover span {
+  color: var(--cnx-muted);
+  font-size: var(--cnx-text-sm);
+}
+
+.cnx-message-context-trigger {
+  width: 100%;
+  min-width: 0;
+}
+
+.cnx-message-context-trigger:focus-visible {
+  border-radius: var(--cnx-radius-sm);
+}
+
+.cnx-message-context-content {
+  min-width: 190px;
+  overflow: hidden;
+  padding: 5px;
+  border: 1px solid var(--cnx-border);
+  border-radius: var(--cnx-radius-md);
+  background: var(--cnx-surface);
+  box-shadow: var(--cnx-shadow-lg);
+  outline: none;
+}
+
+.cnx-message-context-item {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--cnx-text);
+  cursor: pointer;
+  font-size: var(--cnx-text-sm);
+  outline: none;
+  user-select: none;
+}
+
+.cnx-message-context-item[data-highlighted] {
+  background: var(--cnx-hover);
+}
+
+.cnx-message-context-item.is-danger {
+  color: var(--cnx-danger);
+}
+
+@media (hover: none) {
+  .cnx-tooltip-content {
+    display: none;
+  }
+}

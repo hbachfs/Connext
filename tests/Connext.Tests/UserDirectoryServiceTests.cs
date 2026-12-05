@@ -61,6 +61,45 @@ public class UserDirectoryServiceTests
         Assert.Equal(alice.Id, Assert.Single(phoneResult.Items).Id);
     }
 
+    [Fact]
+    public async Task GetUsersAsync_RespectsOnlineVisibilityForEveryoneFriendsAndNobody()
+    {
+        using var context = CreateContext();
+        var currentUser = CreateUser("Current User", false);
+        var friend = CreateUser("Friend", true);
+        var stranger = CreateUser("Stranger", true);
+        var hidden = CreateUser("Hidden", true);
+        context.Users.AddRange(currentUser, friend, stranger, hidden);
+        context.Friendships.Add(CreateFriendship(currentUser, friend));
+        context.UserPrivacySettings.AddRange(
+            new UserPrivacySetting { UserId = friend.Id, OnlineVisibility = "Friends" },
+            new UserPrivacySetting { UserId = stranger.Id, OnlineVisibility = "Friends" },
+            new UserPrivacySetting { UserId = hidden.Id, OnlineVisibility = "Nobody" });
+        await context.SaveChangesAsync();
+
+        var result = await new UserDirectoryService(context)
+            .GetUsersAsync(currentUser.Id, page: 1, pageSize: 20, search: null);
+        var onlineById = result.Items.ToDictionary(item => item.Id, item => item.IsOnline);
+
+        Assert.True(onlineById[friend.Id]);
+        Assert.False(onlineById[stranger.Id]);
+        Assert.False(onlineById[hidden.Id]);
+    }
+
+    private static Friendship CreateFriendship(User first, User second)
+    {
+        var firstIsLow = string.CompareOrdinal(first.Id.ToString("N"), second.Id.ToString("N")) < 0;
+        return new Friendship
+        {
+            Id = Guid.NewGuid(),
+            RequesterId = first.Id,
+            AddresseeId = second.Id,
+            PairUserLowId = firstIsLow ? first.Id : second.Id,
+            PairUserHighId = firstIsLow ? second.Id : first.Id,
+            Status = FriendshipStatus.Accepted
+        };
+    }
+
     private static AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())

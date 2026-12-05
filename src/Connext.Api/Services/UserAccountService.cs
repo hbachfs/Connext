@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
+using Connext.Api.Hubs;
 using Connext.Data;
 using Connext.Data.Entities;
 using Connext.Shared.DTOs.Auth;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Connext.Api.Services;
@@ -26,10 +28,17 @@ public class UserAccountService : IUserAccountService
     private static readonly TimeSpan TouchInterval = TimeSpan.FromMinutes(1);
 
     private readonly AppDbContext _context;
+    private readonly IHubContext<ChatHub> _hubContext;
+    private readonly IConnectionTracker _connectionTracker;
 
-    public UserAccountService(AppDbContext context)
+    public UserAccountService(
+        AppDbContext context,
+        IHubContext<ChatHub> hubContext,
+        IConnectionTracker connectionTracker)
     {
         _context = context;
+        _hubContext = hubContext;
+        _connectionTracker = connectionTracker;
     }
 
     // Gọi ngay sau khi đăng nhập thành công: lưu phiên với Id lấy từ claim cnx_sid của token
@@ -106,6 +115,7 @@ public class UserAccountService : IUserAccountService
     public async Task<PrivacySettingsDto> UpdatePrivacyAsync(Guid userId, PrivacySettingsDto settings)
     {
         var setting = await _context.UserPrivacySettings.FirstOrDefaultAsync(item => item.UserId == userId);
+        var previousVisibility = setting?.OnlineVisibility ?? "Everyone";
         if (setting is null)
         {
             setting = new UserPrivacySetting { UserId = userId };
@@ -116,8 +126,55 @@ public class UserAccountService : IUserAccountService
         setting.WhoCanCall = settings.WhoCanCall;
         setting.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
+
+        if (previousVisibility != setting.OnlineVisibility &&
+            _connectionTracker.GetConnections(userId).Count > 0)
+        {
+            var oldRank = GetVisibilityRank(previousVisibility);
+            var newRank = GetVisibilityRank(setting.OnlineVisibility);
+            if (newRank < oldRank)
+                await PublishPresenceAsync(userId, previousVisibility, false);
+            if (newRank > 0)
+                await PublishPresenceAsync(userId, setting.OnlineVisibility, true);
+        }
+
         return ToDto(setting);
     }
+
+    private async Task PublishPresenceAsync(Guid userId, string visibility, bool isOnline)
+    {
+        if (visibility == "Everyone")
+        {
+            await _hubContext.Clients.AllExcept(_connectionTracker.GetConnections(userId))
+                .SendAsync("OnlineChanged", userId, isOnline);
+            return;
+        }
+
+        if (visibility != "Friends")
+            return;
+
+        var friendIds = await _context.Friendships
+            .Where(friendship => friendship.Status == FriendshipStatus.Accepted &&
+                (friendship.RequesterId == userId || friendship.AddresseeId == userId))
+            .Select(friendship => friendship.RequesterId == userId
+                ? friendship.AddresseeId
+                : friendship.RequesterId)
+            .Where(friendId => !_context.UserBlocks.Any(block =>
+                block.BlockerId == userId && block.BlockedUserId == friendId ||
+                block.BlockerId == friendId && block.BlockedUserId == userId))
+            .ToListAsync();
+
+        foreach (var friendId in friendIds)
+            await _hubContext.Clients.Group(ChatHub.UserRoom(friendId))
+                .SendAsync("OnlineChanged", userId, isOnline);
+    }
+
+    private static int GetVisibilityRank(string visibility) => visibility switch
+    {
+        "Friends" => 1,
+        "Everyone" => 2,
+        _ => 0
+    };
 
     // Xóa tài khoản: xác nhận mật khẩu, ẩn danh thông tin, bỏ mọi quan hệ và đăng xuất mọi thiết bị.
     // Tin nhắn cũ vẫn giữ trong hội thoại nhưng hiện tên "Người dùng đã xóa".

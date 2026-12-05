@@ -151,6 +151,12 @@ export async function changeMemberRole(convId, memberId, role) {
   return data;
 }
 
+// DELETE /api/Conversations/{conversationId} — giải tán nhóm (chỉ trưởng nhóm).
+// BE xóa nhóm và báo realtime ConversationMemberRemoved cho mọi thành viên.
+export async function disbandGroup(convId) {
+  await axiosClient.delete(`/Conversations/${convId}`);
+}
+
 // POST /api/Conversations/{conversationId}/leave
 export async function leaveGroup(convId) {
   await axiosClient.post(`/Conversations/${convId}/leave`);
