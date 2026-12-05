@@ -134,6 +134,9 @@ export const useChatStore = create((set, get) => ({
       conversations: s.conversations.map((c) => (sameId(c.id, id) ? { ...c, unread: 0 } : c)),
     }));
     get().loadPinnedMessages(id);
+    // Tải ngay trang tin mới nhất. Danh sách (Virtuoso) chỉ hiện khi đã có tin,
+    // nên không thể chờ sự kiện "cuộn lên đầu" để tải trang đầu tiên.
+    get().loadOlder();
   },
 
   closeConversation: () => {
