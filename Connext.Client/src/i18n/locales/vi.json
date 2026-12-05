@@ -274,7 +274,6 @@
   "Sao chép": "Sao chép",
   "Thông tin nhanh về {{name}}": "Thông tin nhanh về {{name}}",
   "Người tham gia hội thoại": "Người tham gia hội thoại",
-  "Người dùng": "Người dùng",
   "Trình duyệt không hỗ trợ sao chép": "Trình duyệt không hỗ trợ sao chép",
   "Đã sao chép": "Đã sao chép",
   "Không thể sao chép tin nhắn": "Không thể sao chép tin nhắn",
@@ -307,5 +306,12 @@
   "Linh Nguyễn": "Linh Nguyễn",
   "Chào bạn! Đây là tin nhắn mẫu trong giao diện demo.": "Chào bạn! Đây là tin nhắn mẫu trong giao diện demo.",
   "Bạn": "Bạn",
-  "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác.": "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác."
+  "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác.": "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác.",
+  "Không kết nối được âm thanh/video. Vui lòng kiểm tra mạng và thử lại.": "Không kết nối được âm thanh/video. Vui lòng kiểm tra mạng và thử lại.",
+  "Không kết nối được âm thanh/video: hai thiết bị ở hai mạng khác nhau cần máy chủ TURN (máy chủ hiện chưa cấu hình TURN).": "Không kết nối được âm thanh/video: hai thiết bị ở hai mạng khác nhau cần máy chủ TURN (máy chủ hiện chưa cấu hình TURN).",
+  "Giải tán nhóm": "Giải tán nhóm",
+  "Đã giải tán nhóm": "Đã giải tán nhóm",
+  "Không thể giải tán nhóm": "Không thể giải tán nhóm",
+  "Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.": "Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.",
+  "Nhóm": "Nhóm"
 }

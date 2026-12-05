@@ -100,6 +100,8 @@ export default function ConversationInfoPanel({ onClose }) {
   // Xác nhận xóa thành viên / rời nhóm
   const [confirmKick, setConfirmKick] = useState(null); // { member }
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDisband, setConfirmDisband] = useState(false);
+  const [disbandBusy, setDisbandBusy] = useState(false);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [kickBusy, setKickBusy] = useState(false);
   const [roleBusyId, setRoleBusyId] = useState(null);
@@ -264,6 +266,23 @@ export default function ConversationInfoPanel({ onClose }) {
       setLeaveBusy(false);
     }
     setConfirmLeave(false);
+  };
+
+  // Mục 17: trưởng nhóm giải tán nhóm
+  const handleDisbandGroup = async () => {
+    if (disbandBusy) return;
+    setDisbandBusy(true);
+    try {
+      await chatApi.disbandGroup(currentConvId);
+      removeConversation(currentConvId);
+      toast.success(t('Đã giải tán nhóm'));
+      setConfirmDisband(false);
+      navigate('/chat');
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('Không thể giải tán nhóm')));
+    } finally {
+      setDisbandBusy(false);
+    }
   };
 
   const handleBlockToggle = async () => {
@@ -521,6 +540,16 @@ export default function ConversationInfoPanel({ onClose }) {
                 <button className="leave-group-btn" onClick={() => setConfirmLeave(true)}>
                   <i className="bi bi-box-arrow-right" /> {t('Rời nhóm')}
                 </button>
+
+                {/* Giải tán nhóm: chỉ trưởng nhóm thấy */}
+                {isAdmin && (
+                  <button
+                    className="leave-group-btn disband-group-btn"
+                    onClick={() => setConfirmDisband(true)}
+                  >
+                    <i className="bi bi-trash3" /> {t('Giải tán nhóm')}
+                  </button>
+                )}
               </>
             ) : (
               /* DM — hiện thông tin người kia + nút chặn */
@@ -631,6 +660,20 @@ export default function ConversationInfoPanel({ onClose }) {
         loading={leaveBusy}
         onConfirm={handleLeaveGroup}
         onCancel={() => setConfirmLeave(false)}
+      />
+
+      {/* Confirm giải tán nhóm */}
+      <ConfirmModal
+        open={confirmDisband}
+        title={t('Giải tán nhóm')}
+        message={t(
+          'Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.',
+        )}
+        confirmLabel={t('Giải tán nhóm')}
+        danger
+        loading={disbandBusy}
+        onConfirm={handleDisbandGroup}
+        onCancel={() => setConfirmDisband(false)}
       />
     </div>
   );

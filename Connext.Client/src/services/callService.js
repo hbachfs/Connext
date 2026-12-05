@@ -20,6 +20,12 @@ let screenSender = null;
 let pendingCandidates = [];
 let ringTimer = null;
 let endedTimer = null;
+let connectTimer = null;
+let hasTurnServer = false;
+
+// Sau khi bấm nghe, nếu quá thời gian này mà hai máy vẫn chưa nối được tiếng/hình thì kết thúc
+// và báo lý do, thay vì đứng mãi ở "Đang kết nối...".
+const CONNECT_TIMEOUT_MS = 20000;
 
 const state = () => useCallStore.getState();
 const parse = (value) => (typeof value === 'string' ? JSON.parse(value) : value);
@@ -28,6 +34,8 @@ const isBusy = () => !['idle', 'ended'].includes(state().status);
 function stopMedia() {
   clearTimeout(ringTimer);
   ringTimer = null;
+  clearTimeout(connectTimer);
+  connectTimer = null;
   screenStream?.getTracks().forEach((track) => {
     track.onended = null;
     track.stop();
@@ -104,8 +112,33 @@ async function getMedia(callType) {
   return localStream;
 }
 
+// Gọi khi chuyển sang "Đang kết nối...": hết giờ mà chưa nối được thì kết thúc kèm lý do rõ ràng.
+// Hai máy ở hai mạng khác nhau (4G với Wi-Fi trường) thường cần máy chủ TURN để chuyển tiếp;
+// chỉ có STUN thì nhiều mạng chặn kết nối trực tiếp.
+function startConnectTimer() {
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (state().status !== 'connecting') return;
+    hangUp(
+      hasTurnServer
+        ? i18n.t('Không kết nối được âm thanh/video. Vui lòng kiểm tra mạng và thử lại.')
+        : i18n.t(
+            'Không kết nối được âm thanh/video: hai thiết bị ở hai mạng khác nhau cần máy chủ TURN (máy chủ hiện chưa cấu hình TURN).',
+          ),
+    );
+  }, CONNECT_TIMEOUT_MS);
+}
+
 async function createPeer(conversationId) {
   const iceServers = toRtcIceServers(await invoke(HUB_METHOD.getIceServers, conversationId));
+  hasTurnServer = iceServers.some((server) =>
+    [].concat(server.urls ?? []).some((url) => /^turns?:/i.test(url)),
+  );
+  if (!hasTurnServer) {
+    console.warn(
+      '[Call] Máy chủ chỉ trả STUN, chưa có TURN: gọi giữa hai mạng khác nhau có thể không nối được.',
+    );
+  }
   pc = new RTCPeerConnection({ iceServers });
   pc.onicecandidate = (event) => {
     if (!event.candidate) return;
@@ -121,8 +154,11 @@ async function createPeer(conversationId) {
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
-    if (pc.connectionState === 'connected') state().setActive();
-    else if (pc.connectionState === 'failed') {
+    if (pc.connectionState === 'connected') {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+      state().setActive();
+    } else if (pc.connectionState === 'failed') {
       hangUp(i18n.t('Mất kết nối cuộc gọi'));
     }
   };
@@ -262,6 +298,7 @@ export async function acceptCall() {
   if (status !== 'incoming') return;
   clearTimeout(ringTimer);
   state().setStatus('connecting');
+  startConnectTimer();
 
   try {
     await getMedia('audio');
@@ -444,6 +481,7 @@ export function registerCallHandlers(conn) {
     }
     try {
       state().setStatus('connecting');
+      startConnectTimer();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await invoke(

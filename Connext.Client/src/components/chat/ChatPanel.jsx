@@ -130,6 +130,13 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
           status: peerFriend.online ? t('Đang hoạt động') : t('Ngoại tuyến'),
         }
       : storedConv;
+  // Nhóm: tiêu đề hiện số thành viên (tải từ GET /Conversations/{id}/members khi mở nhóm)
+  const groupMemberCount = useChatStore((s) => s.currentConvMembers.length);
+  const loadConvMembers = useChatStore((s) => s.loadConvMembers);
+  const isGroupConv = Boolean(storedConv?.isGroup);
+  useEffect(() => {
+    if (isGroupConv && currentConvId) loadConvMembers(currentConvId);
+  }, [isGroupConv, currentConvId, loadConvMembers]);
   const messages = useChatStore((s) => s.messages);
   const pinnedMessages = useChatStore((s) => s.pinnedMessages);
   const hasMore = useChatStore((s) => s.hasMore);
@@ -665,9 +672,17 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
           <Avatar item={conv} online={conv.online} />
           <div className="chat-head-meta">
             <div className="fw-bold small text-truncate">{conv.name}</div>
-            <div className={conv.online ? 'online-text' : 'text-muted-cnx small'}>
-              {conv.status || t('Ngoại tuyến')}
-            </div>
+            {conv.isGroup ? (
+              <div className="text-muted-cnx small">
+                {groupMemberCount > 0
+                  ? t('{{count}} thành viên', { count: groupMemberCount })
+                  : t('Nhóm')}
+              </div>
+            ) : (
+              <div className={conv.online ? 'online-text' : 'text-muted-cnx small'}>
+                {conv.status || t('Ngoại tuyến')}
+              </div>
+            )}
           </div>
           <div className="ms-auto d-flex gap-2 gap-md-3">
             <Tooltip content={callHint ?? t('Gọi thoại')}>

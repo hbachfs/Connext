@@ -635,7 +635,6 @@
   "Sao chép": "Copy",
   "Thông tin nhanh về {{name}}": "Quick information about {{name}}",
   "Người tham gia hội thoại": "Conversation participant",
-  "Người dùng": "User",
   "Trình duyệt không hỗ trợ sao chép": "Your browser doesn't support copying",
   "Đã sao chép": "Copied",
   "Không thể sao chép tin nhắn": "Couldn't copy the message",
@@ -668,5 +667,12 @@
   "Linh Nguyễn": "Linh Nguyen",
   "Chào bạn! Đây là tin nhắn mẫu trong giao diện demo.": "Hi! This is a sample message in the UI demo.",
   "Bạn": "You",
-  "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác.": "Right-click or use the keyboard menu to explore actions."
+  "Nhấn chuột phải hoặc dùng menu bàn phím để xem thao tác.": "Right-click or use the keyboard menu to explore actions.",
+  "Không kết nối được âm thanh/video. Vui lòng kiểm tra mạng và thử lại.": "Could not connect audio/video. Please check your network and try again.",
+  "Không kết nối được âm thanh/video: hai thiết bị ở hai mạng khác nhau cần máy chủ TURN (máy chủ hiện chưa cấu hình TURN).": "Could not connect audio/video: devices on different networks need a TURN server (the server has no TURN configured).",
+  "Giải tán nhóm": "Disband group",
+  "Đã giải tán nhóm": "Group disbanded",
+  "Không thể giải tán nhóm": "Could not disband the group",
+  "Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.": "The group and all its messages, photos and files will be deleted for every member. This cannot be undone.",
+  "Nhóm": "Group"
 }

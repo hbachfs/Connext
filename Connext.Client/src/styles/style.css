@@ -1027,6 +1027,10 @@ a:hover {
 
 .day-chip {
   align-self: center;
+  /* Virtuoso bọc mỗi dòng trong khối riêng (không phải flex) nên align-self không tác dụng:
+     tự co theo chữ và căn giữa, tránh thanh "Hôm nay" kéo dài hết khung chat */
+  width: fit-content;
+  margin: 8px auto;
   background: var(--cnx-surface);
   border: 1px solid var(--cnx-border);
   border-radius: var(--cnx-radius-pill);
@@ -3805,6 +3809,13 @@ a:hover {
 
 .block-btn.blocked {
   color: var(--cnx-success);
+}
+
+/* Giải tán nhóm (chỉ trưởng nhóm): nút đỏ đặc, phân biệt với "Rời nhóm" */
+.disband-group-btn {
+  background: var(--cnx-danger);
+  border-color: var(--cnx-danger);
+  color: #fff;
 }
 
 .add-member-dropdown {
