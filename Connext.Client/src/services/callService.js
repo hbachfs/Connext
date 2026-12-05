@@ -1,4 +1,6 @@
 import { RING_TIMEOUT_MS } from '../config';
+import * as chatApi from '../api/chatApi';
+import { useAuthStore } from '../store/authStore';
 import { useCallStore } from '../store/callStore';
 import { useChatStore } from '../store/chatStore';
 import { useFriendStore } from '../store/friendStore';
@@ -196,9 +198,40 @@ function handleIncomingCall(conversationId, callerId) {
   ringTimer = setTimeout(() => finish('Cuộc gọi nhỡ'), RING_TIMEOUT_MS);
 }
 
+// BE chưa trả recipientId/members trong danh sách hội thoại, nên FE tự dò id người bên kia:
+// 1) từ tin nhắn đã tải của người còn lại; 2) từ bạn bè trùng tên hội thoại 1-1
+//    (BE đặt tên hội thoại 1-1 = tên người kia), xác nhận lại bằng POST /Conversations/direct/{id}.
+async function resolveDirectRecipientId(conversation) {
+  const myId = useAuthStore.getState().user?.id;
+  const fromMessages = useChatStore
+    .getState()
+    .messages.find(
+      (m) => sameId(m.conversationId, conversation.id) && m.senderId && !sameId(m.senderId, myId),
+    );
+  if (fromMessages) return fromMessages.senderId;
+
+  let friends = useFriendStore.getState().friends;
+  if (!friends.length) {
+    await useFriendStore.getState().loadFriends();
+    friends = useFriendStore.getState().friends;
+  }
+  const candidates = friends.filter((f) => f.name && f.name === conversation.name);
+  for (const friend of candidates) {
+    const direct = await chatApi.getOrCreateDirectConversation(friend.id);
+    if (sameId(direct?.id, conversation.id)) return friend.id;
+  }
+  return null;
+}
+
 export async function startCall(conversation, callType = 'audio') {
   if (isBusy() || conversation.isGroup) return;
-  const recipientId = conversation.recipientId ?? conversation.userId ?? conversation.peerUserId;
+  let recipientId = conversation.recipientId ?? conversation.userId ?? conversation.peerUserId;
+  if (!recipientId) {
+    recipientId = await resolveDirectRecipientId(conversation);
+    if (recipientId) {
+      useChatStore.getState().updateConversationLocal(conversation.id, { recipientId });
+    }
+  }
   if (!recipientId) throw new Error(i18n.t('Không xác định được userId của người nhận cuộc gọi'));
   if (!isConnected()) throw new Error(i18n.t('Chưa kết nối tới máy chủ realtime'));
 
