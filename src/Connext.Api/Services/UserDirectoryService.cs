@@ -27,7 +27,8 @@ public class UserDirectoryService : IUserDirectoryService
 
         var users = _context.Users
             .AsNoTracking()
-            .Where(user => user.Id != currentUserId);
+            .Where(user => user.Id != currentUserId)
+            .Where(user => !user.PhoneNumber.StartsWith("del")); // tài khoản đã xóa
         var normalizedSearch = search?.Trim();
         if (!string.IsNullOrEmpty(normalizedSearch))
         {

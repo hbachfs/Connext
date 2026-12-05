@@ -17,6 +17,9 @@ public interface IContactService
     Task<bool> RemoveFriendAsync(Guid userId, Guid friendId);
     Task<bool> BlockUserAsync(Guid blockerId, Guid blockedUserId);
     Task<bool> UnblockUserAsync(Guid blockerId, Guid blockedUserId);
+    Task<List<FriendResponseDto>> GetBlockedUsersAsync(Guid userId);
+    Task<bool> CancelRequestAsync(Guid userId, Guid requestId);
+    Task<List<FriendSuggestionDto>> GetSuggestionsAsync(Guid userId, int limit = 10);
 }
 
 public class ContactService : IContactService
@@ -259,6 +262,112 @@ public class ContactService : IContactService
         _context.UserBlocks.Remove(block);
         await _context.SaveChangesAsync();
         return true;
+    }
+
+    // Danh sách người mình đã chặn (mới nhất trước)
+    public async Task<List<FriendResponseDto>> GetBlockedUsersAsync(Guid userId)
+    {
+        return await _context.UserBlocks
+            .Where(block => block.BlockerId == userId)
+            .OrderByDescending(block => block.CreatedAt)
+            .Select(block => new FriendResponseDto
+            {
+                Id = block.BlockedUserId,
+                UserId = block.BlockedUserId,
+                DisplayName = block.BlockedUser.DisplayName,
+                AvatarUrl = block.BlockedUser.AvatarUrl,
+                IsOnline = false,
+                LastSeen = null
+            })
+            .ToListAsync();
+    }
+
+    // Người gửi thu hồi lời mời kết bạn còn đang chờ
+    public async Task<bool> CancelRequestAsync(Guid userId, Guid requestId)
+    {
+        var request = await _context.Friendships.FirstOrDefaultAsync(friendship =>
+            friendship.Id == requestId &&
+            friendship.RequesterId == userId &&
+            friendship.Status == FriendshipStatus.Pending);
+        if (request is null)
+            return false;
+
+        _context.Friendships.Remove(request);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    // Gợi ý kết bạn: ưu tiên bạn của bạn (nhiều bạn chung trước), thiếu thì bù người dùng khác.
+    // Bỏ qua chính mình, người đã có quan hệ (bạn, đang chờ) và người có chặn hai chiều.
+    public async Task<List<FriendSuggestionDto>> GetSuggestionsAsync(Guid userId, int limit = 10)
+    {
+        var related = await _context.Friendships
+            .Where(f => (f.RequesterId == userId || f.AddresseeId == userId) &&
+                        f.Status != FriendshipStatus.Declined)
+            .Select(f => f.RequesterId == userId ? f.AddresseeId : f.RequesterId)
+            .ToListAsync();
+        var friendIds = await _context.Friendships
+            .Where(f => (f.RequesterId == userId || f.AddresseeId == userId) &&
+                        f.Status == FriendshipStatus.Accepted)
+            .Select(f => f.RequesterId == userId ? f.AddresseeId : f.RequesterId)
+            .ToListAsync();
+        var blocked = await _context.UserBlocks
+            .Where(b => b.BlockerId == userId || b.BlockedUserId == userId)
+            .Select(b => b.BlockerId == userId ? b.BlockedUserId : b.BlockerId)
+            .ToListAsync();
+        var excluded = related.Concat(blocked).Append(userId).ToHashSet();
+
+        var friendsOfFriends = await _context.Friendships
+            .Where(f => f.Status == FriendshipStatus.Accepted &&
+                        (friendIds.Contains(f.RequesterId) || friendIds.Contains(f.AddresseeId)))
+            .Select(f => new { f.RequesterId, f.AddresseeId })
+            .ToListAsync();
+        var mutualCounts = friendsOfFriends
+            .SelectMany(f => new[]
+            {
+                friendIds.Contains(f.RequesterId) ? f.AddresseeId : Guid.Empty,
+                friendIds.Contains(f.AddresseeId) ? f.RequesterId : Guid.Empty
+            })
+            .Where(id => id != Guid.Empty && !excluded.Contains(id))
+            .GroupBy(id => id)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        var candidateIds = mutualCounts
+            .OrderByDescending(pair => pair.Value)
+            .Select(pair => pair.Key)
+            .Take(limit)
+            .ToList();
+        if (candidateIds.Count < limit)
+        {
+            var excludedList = excluded.ToList();
+            var extra = await _context.Users
+                .Where(u => !excludedList.Contains(u.Id) && !candidateIds.Contains(u.Id) &&
+                            !u.DisplayName.StartsWith(UserAccountService.DeletedDisplayName))
+                .OrderByDescending(u => u.CreatedAt)
+                .Select(u => u.Id)
+                .Take(limit - candidateIds.Count)
+                .ToListAsync();
+            candidateIds.AddRange(extra);
+        }
+
+        var users = await _context.Users
+            .Where(u => candidateIds.Contains(u.Id))
+            .ToListAsync();
+        return candidateIds
+            .Select(id => users.FirstOrDefault(u => u.Id == id))
+            .Where(u => u is not null)
+            .Select(u => new FriendSuggestionDto
+            {
+                Id = u!.Id,
+                UserId = u.Id,
+                DisplayName = u.DisplayName,
+                PhoneNumber = u.PhoneNumber,
+                AvatarUrl = u.AvatarUrl,
+                IsOnline = u.IsOnline,
+                LastSeen = u.LastSeen,
+                MutualFriends = mutualCounts.GetValueOrDefault(u.Id)
+            })
+            .ToList();
     }
 
     private Task<bool> IsBlockedBetweenAsync(Guid firstUserId, Guid secondUserId) =>

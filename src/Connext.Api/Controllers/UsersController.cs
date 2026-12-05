@@ -102,4 +102,39 @@ public class UsersController : ControllerBase
             ? NoContent()
             : BadRequest(new { message = "Mật khẩu hiện tại không chính xác." });
     }
+
+    // ===== API bổ sung cho FE (trước đây FE còn TODO) =====
+    [HttpGet("me/sessions")]
+    public async Task<IActionResult> GetSessions([FromServices] IUserAccountService accounts)
+    {
+        Guid? currentSessionId = Guid.TryParse(
+            User.FindFirstValue(UserAccountService.SessionClaimType), out var sid) ? sid : null;
+        return Ok(await accounts.GetSessionsAsync(CurrentUserId, currentSessionId));
+    }
+
+    [HttpDelete("me/sessions/{sessionId:guid}")]
+    public async Task<IActionResult> RevokeSession(Guid sessionId, [FromServices] IUserAccountService accounts)
+    {
+        return await accounts.RevokeSessionAsync(CurrentUserId, sessionId)
+            ? NoContent()
+            : NotFound(new { message = "Không tìm thấy phiên đăng nhập." });
+    }
+
+    [HttpGet("me/privacy")]
+    public async Task<IActionResult> GetPrivacy([FromServices] IUserAccountService accounts) =>
+        Ok(await accounts.GetPrivacyAsync(CurrentUserId));
+
+    [HttpPut("me/privacy")]
+    public async Task<IActionResult> UpdatePrivacy(
+        [FromBody] PrivacySettingsDto request, [FromServices] IUserAccountService accounts) =>
+        Ok(await accounts.UpdatePrivacyAsync(CurrentUserId, request));
+
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteAccount(
+        [FromBody] DeleteAccountRequestDto request, [FromServices] IUserAccountService accounts)
+    {
+        return await accounts.DeleteAccountAsync(CurrentUserId, request.CurrentPassword)
+            ? NoContent()
+            : BadRequest(new { message = "Mật khẩu hiện tại không chính xác." });
+    }
 }

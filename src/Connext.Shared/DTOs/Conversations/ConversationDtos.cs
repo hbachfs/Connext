@@ -20,6 +20,8 @@ public class ConversationSummaryDto
     public string Name { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
     public bool IsGroup { get; set; }
+    // Hội thoại 1-1: id người bên kia (null với nhóm)
+    public Guid? RecipientId { get; set; }
     public DateTime CreatedAt { get; set; }
     public MessageSummaryDto? LastMessage { get; set; }
     public int UnreadCount { get; set; }
