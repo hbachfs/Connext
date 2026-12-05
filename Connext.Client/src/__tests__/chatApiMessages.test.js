@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axiosClient from '../api/axiosClient';
 import { getMessages } from '../api/chatApi';
+import { toApiMessageType } from '../api/mappers';
 
 vi.mock('../api/axiosClient', () => ({
   default: { get: vi.fn() },
@@ -46,5 +47,30 @@ describe('getMessages', () => {
     });
     expect(page.items.map((m) => m.id)).toEqual(['m1', 'm2']);
     expect(page.hasMore).toBe(false);
+  });
+
+  it('reads the numeric message type the backend sends (0 = Text, 1 = Image)', async () => {
+    axiosClient.get.mockResolvedValue({
+      data: {
+        items: [
+          { ...rawMessage('m1'), type: 0 },
+          { ...rawMessage('m2'), type: 1 },
+        ],
+        hasMore: false,
+        nextCursor: null,
+      },
+    });
+
+    const page = await getMessages('conv-1', 20);
+
+    expect(page.items.map((m) => m.type)).toEqual(['text', 'image']);
+  });
+});
+
+describe('toApiMessageType', () => {
+  it('sends the enum number so the hub can bind MessageType', () => {
+    expect(toApiMessageType('text')).toBe(0);
+    expect(toApiMessageType('image')).toBe(1);
+    expect(toApiMessageType('file')).toBe(2);
   });
 });
