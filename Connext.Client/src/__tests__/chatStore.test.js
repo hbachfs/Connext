@@ -27,19 +27,58 @@ describe('chat store', () => {
 
   it('loads one backend-supported message page and deduplicates messages', async () => {
     useChatStore.setState({ currentConvId: 'conv-1' });
-    chatApi.getMessages.mockResolvedValue([
-      { id: 'msg-1', content: 'first', mine: false },
-      { id: 'msg-2', content: 'second', mine: true, status: 'seen' },
-    ]);
+    chatApi.getMessages.mockResolvedValue({
+      items: [
+        { id: 'msg-1', content: 'first', mine: false },
+        { id: 'msg-2', content: 'second', mine: true, status: 'seen' },
+      ],
+      hasMore: false,
+      nextCursor: 'msg-1',
+    });
 
     await act(async () => useChatStore.getState().loadOlder());
     await act(async () => useChatStore.getState().loadOlder());
 
     expect(chatApi.getMessages).toHaveBeenCalledTimes(1);
-    expect(chatApi.getMessages).toHaveBeenCalledWith('conv-1', PAGE_SIZE);
+    expect(chatApi.getMessages).toHaveBeenCalledWith('conv-1', PAGE_SIZE, null);
     expect(useChatStore.getState().messages.map((message) => message.id)).toEqual([
       'msg-1',
       'msg-2',
+    ]);
+    expect(useChatStore.getState().hasMore).toBe(false);
+  });
+
+  it('loads older messages with the before cursor and prepends them', async () => {
+    useChatStore.setState({ currentConvId: 'conv-1' });
+    chatApi.getMessages
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'msg-3', content: 'third', mine: false },
+          { id: 'msg-4', content: 'fourth', mine: false },
+        ],
+        hasMore: true,
+        nextCursor: 'msg-3',
+      })
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'msg-1', content: 'first', mine: false },
+          { id: 'msg-2', content: 'second', mine: false },
+        ],
+        hasMore: false,
+        nextCursor: null,
+      });
+
+    await act(async () => useChatStore.getState().loadOlder());
+    expect(useChatStore.getState().hasMore).toBe(true);
+
+    await act(async () => useChatStore.getState().loadOlder());
+
+    expect(chatApi.getMessages).toHaveBeenLastCalledWith('conv-1', PAGE_SIZE, 'msg-3');
+    expect(useChatStore.getState().messages.map((message) => message.id)).toEqual([
+      'msg-1',
+      'msg-2',
+      'msg-3',
+      'msg-4',
     ]);
     expect(useChatStore.getState().hasMore).toBe(false);
   });
