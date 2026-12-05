@@ -7,6 +7,8 @@ import { toast } from '../../store/uiStore';
 import { getErrorMessage } from '../../utils/error';
 import { QUICK_REACTIONS } from './reactionOptions.js';
 import { useTranslation } from 'react-i18next';
+import Popover from '../ui/Popover.jsx';
+import Tooltip from '../ui/Tooltip.jsx';
 
 function MessageText({ content, highlight }) {
   const renderWithHighlight = (text) => {
@@ -107,6 +109,78 @@ function MessageImage({ message, onOpenImage }) {
   );
 }
 
+function MessageVideo({ message }) {
+  const { t } = useTranslation();
+  const [loadVideo, setLoadVideo] = useState(false);
+
+  if (!loadVideo) {
+    return (
+      <button
+        type="button"
+        className="msg-video-preview"
+        aria-label={t('Phát video {{name}}', { name: message.fileName || t('Video đính kèm') })}
+        onClick={() => setLoadVideo(true)}
+      >
+        <i className="bi bi-play-circle-fill" aria-hidden="true"></i>
+      </button>
+    );
+  }
+
+  return <LoadedMessageVideo message={message} />;
+}
+
+function LoadedMessageVideo({ message }) {
+  const { t } = useTranslation();
+  const { url, error, loading } = useAuthedBlobUrl(
+    message.conversationId,
+    message.mediaId ?? message.fileId,
+    message.fileUrl,
+  );
+
+  if (loading || error || !url) {
+    return (
+      <div className="msg-video-placeholder" role={error ? 'alert' : 'status'}>
+        {loading
+          ? t('Đang tải video...')
+          : error || t('Video chưa được liên kết với tin nhắn')}
+      </div>
+    );
+  }
+
+  return (
+    <video
+      className="msg-video-player"
+      src={url}
+      controls
+      preload="metadata"
+      playsInline
+      aria-label={message.fileName || t('Video đính kèm')}
+    />
+  );
+}
+
+function getFileExtension(fileName = '') {
+  const baseName = String(fileName).split(/[?#]/, 1)[0].split(/[\\/]/).pop();
+  const dotIndex = baseName.lastIndexOf('.');
+  return dotIndex > 0 ? baseName.slice(dotIndex + 1).toLowerCase() : '';
+}
+
+function getAttachmentMetadata(message) {
+  const extension = getFileExtension(message.fileName);
+  const hasFileSize = message.fileSize != null && Number.isFinite(Number(message.fileSize));
+  return [
+    hasFileSize ? formatFileSize(Number(message.fileSize)) : null,
+    extension ? extension.toUpperCase() : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function getAttachmentCaption(message) {
+  const content = typeof message.content === 'string' ? message.content.trim() : '';
+  return content && content !== message.fileName ? content : '';
+}
+
 const MessageItem = memo(function MessageItem({
   message: m,
   isGroupedStart = true,
@@ -131,14 +205,13 @@ const MessageItem = memo(function MessageItem({
   const [reactOpen, setReactOpen] = useState(false);
 
   useEffect(() => {
-    if (!menuOpen && !reactOpen) return;
+    if (!menuOpen) return;
     const close = () => {
       setMenuOpen(false);
-      setReactOpen(false);
     };
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
-  }, [menuOpen, reactOpen]);
+  }, [menuOpen]);
 
   if (m.type === 'system') {
     return (
@@ -184,9 +257,17 @@ const MessageItem = memo(function MessageItem({
       <PollCard poll={m.poll} onVote={(pollId, optId) => onVotePoll?.(m.id, pollId, optId)} />
     );
   } else if (m.type === 'image') {
+    const metadata = getAttachmentMetadata(m);
+    const caption = getAttachmentCaption(m);
     bodyContent = (
-      <div className="msg-image-wrap">
-        <MessageImage message={m} onOpenImage={onOpenImage} />
+      <div className="msg-attachment-image">
+        {caption && <div className="msg-attachment-caption">{caption}</div>}
+        <div className="msg-image-card">
+          <div className="msg-image-wrap">
+            <MessageImage message={m} onOpenImage={onOpenImage} />
+          </div>
+          {metadata && <div className="msg-image-details">{metadata}</div>}
+        </div>
         {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
           <div
             className="msg-upload-progress"
@@ -198,25 +279,78 @@ const MessageItem = memo(function MessageItem({
       </div>
     );
   } else if (m.type === 'file') {
-    bodyContent = (
-      <div className="msg-file-wrap">
-        <button type="button" onClick={handleDownload} className="msg-file">
-          <i className="bi bi-file-earmark-text" aria-hidden="true"></i>
-          <div>
-            <div>{m.fileName}</div>
-            {m.fileSize ? <div className="msg-file-size">{formatFileSize(m.fileSize)}</div> : null}
+    const extension = getFileExtension(m.fileName);
+    const metadata = getAttachmentMetadata(m);
+    const caption = getAttachmentCaption(m);
+    if (extension === 'mp4') {
+      bodyContent = (
+        <div className="msg-attachment-video">
+          {caption && <div className="msg-attachment-caption">{caption}</div>}
+          <div className="msg-video-wrap">
+            <MessageVideo message={m} />
+            <div className="msg-video-details">
+              <div className="msg-video-info">
+                <span className="msg-video-name" title={m.fileName}>
+                  {m.fileName || t('Video đính kèm')}
+                </span>
+                {metadata && <span className="msg-file-size">{metadata}</span>}
+              </div>
+              <button
+                type="button"
+                className="msg-download-button"
+                aria-label={t('Tải tệp đính kèm xuống')}
+                onClick={handleDownload}
+              >
+                <i className="bi bi-download" aria-hidden="true"></i>
+              </button>
+            </div>
+            {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
+              <div
+                className="msg-upload-progress"
+                aria-label={t('Đang tải {{percent}}%', { percent: m.uploadProgress })}
+              >
+                <div className="msg-upload-fill" style={{ width: `${m.uploadProgress}%` }}></div>
+              </div>
+            )}
           </div>
-        </button>
-        {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
-          <div
-            className="msg-upload-progress"
-            aria-label={t('Đang tải {{percent}}%', { percent: m.uploadProgress })}
-          >
-            <div className="msg-upload-fill" style={{ width: `${m.uploadProgress}%` }}></div>
+        </div>
+      );
+    } else {
+      const iconClass = extension === 'pdf' ? 'bi-file-earmark-pdf-fill' : 'bi-file-earmark-text';
+      bodyContent = (
+        <div className="msg-attachment-file">
+          {caption && <div className="msg-attachment-caption">{caption}</div>}
+          <div className="msg-file-wrap">
+            <button type="button" onClick={handleDownload} className="msg-file">
+              <span
+                className={`msg-file-icon ${extension === 'pdf' ? 'is-pdf' : ''}`}
+                aria-hidden="true"
+              >
+                <i className={`bi ${iconClass}`}></i>
+              </span>
+              <span className="msg-file-info">
+                <span className="msg-file-name" title={m.fileName}>
+                  {m.fileName || t('Tệp đính kèm')}
+                </span>
+                {metadata && <span className="msg-file-size">{metadata}</span>}
+              </span>
+              <i className="bi bi-download msg-file-download" aria-hidden="true"></i>
+            </button>
+            <div className="msg-file-hint">
+              {t(extension === 'pdf' ? 'Nhấn để tải tài liệu' : 'Nhấn để tải tệp đính kèm')}
+            </div>
+            {typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && (
+              <div
+                className="msg-upload-progress"
+                aria-label={t('Đang tải {{percent}}%', { percent: m.uploadProgress })}
+              >
+                <div className="msg-upload-fill" style={{ width: `${m.uploadProgress}%` }}></div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    );
+        </div>
+      );
+    }
   } else {
     bodyContent = <MessageText content={m.content} highlight={searchQuery} />;
   }
@@ -230,6 +364,7 @@ const MessageItem = memo(function MessageItem({
     m.status === 'failed' && 'is-failed',
     isHighlighted && 'is-highlighted',
     m.isNew && 'msg-animate-in',
+    m.type === 'image' && 'msg-image-message',
   ]
     .filter(Boolean)
     .join(' ');
@@ -237,24 +372,26 @@ const MessageItem = memo(function MessageItem({
   const actionsBar = !m.recalled && (
     <div className="msg-hover-actions" onClick={(e) => e.stopPropagation()}>
       <div className="msg-action-anchor">
-        <button
-          type="button"
-          className="msg-act-btn"
-          title={t('Thả cảm xúc')}
-          aria-label={t('Thả cảm xúc')}
-          onClick={() => {
-            setReactOpen((v) => !v);
-            setMenuOpen(false);
-          }}
+        <Popover
+          open={reactOpen}
+          onOpenChange={setReactOpen}
+          side="top"
+          align={m.mine ? 'end' : 'start'}
+          contentClassName="cnx-reaction-popover"
+          trigger={
+            <Tooltip content={t('Thả cảm xúc')}>
+              <button
+                type="button"
+                className="msg-act-btn"
+                aria-label={t('Thả cảm xúc')}
+                onClick={() => setMenuOpen(false)}
+              >
+                <i className="bi bi-emoji-smile" aria-hidden="true"></i>
+              </button>
+            </Tooltip>
+          }
         >
-          <i className="bi bi-emoji-smile" aria-hidden="true"></i>
-        </button>
-        {reactOpen && (
-          <div
-            className={`msg-react-bar ${m.mine ? 'right' : 'left'}`}
-            role="toolbar"
-            aria-label={t('Biểu tượng cảm xúc nhanh')}
-          >
+          <div className="msg-react-bar" role="toolbar" aria-label={t('Biểu tượng cảm xúc nhanh')}>
             {QUICK_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -269,18 +406,19 @@ const MessageItem = memo(function MessageItem({
               </button>
             ))}
           </div>
-        )}
+        </Popover>
       </div>
 
-      <button
-        type="button"
-        className="msg-act-btn"
-        title={t('Trả lời')}
-        aria-label={t('Trả lời tin nhắn')}
-        onClick={() => onReply?.(m)}
-      >
-        <i className="bi bi-reply" aria-hidden="true"></i>
-      </button>
+      <Tooltip content={t('Trả lời')}>
+        <button
+          type="button"
+          className="msg-act-btn"
+          aria-label={t('Trả lời tin nhắn')}
+          onClick={() => onReply?.(m)}
+        >
+          <i className="bi bi-reply" aria-hidden="true"></i>
+        </button>
+      </Tooltip>
 
       <div className="msg-action-anchor">
         <button
@@ -367,7 +505,7 @@ const MessageItem = memo(function MessageItem({
         <div className="msg-sender-name">{m.senderName}</div>
       )}
 
-      <div className={bubbleClasses} title={fullTime}>
+      <div className={bubbleClasses}>
         {m.replyTo && !m.recalled && (
           <button
             type="button"
@@ -394,7 +532,9 @@ const MessageItem = memo(function MessageItem({
           {m.edited && !m.recalled && (
             <span className="msg-edited-flag">({t('đã chỉnh sửa')})</span>
           )}
-          <small title={fullTime}>{formatTime(m.time)}</small>
+          <Tooltip content={fullTime}>
+            <small>{formatTime(m.time)}</small>
+          </Tooltip>
           {m.mine && m.status === 'sending' && (
             <span className="msg-sending-flag" title={t('Đang gửi')}>
               <span
@@ -440,17 +580,34 @@ const MessageItem = memo(function MessageItem({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`msg-line ${m.mine ? 'mine' : 'peer'} ${isGroupedStart ? 'group-start' : 'group-cont'}`}
+      className={`msg-line ${m.mine ? 'mine' : 'peer'} ${isGroupedStart ? 'group-start' : 'group-cont'} ${m.type === 'image' ? 'has-image-message' : ''}`}
     >
-      {!m.mine && (
-        <span
-          className={`msg-avatar ${isGroupedEnd ? '' : 'invisible'}`}
-          title={m.senderName || ''}
-          aria-hidden="true"
-        >
-          {m.senderName ? m.senderName.trim().charAt(0).toUpperCase() : ''}
-        </span>
-      )}
+      {!m.mine &&
+        (isGroupedEnd ? (
+          <Popover
+            side="right"
+            align="start"
+            contentClassName="cnx-user-quick-popover"
+            trigger={
+              <button
+                type="button"
+                className="msg-avatar"
+                aria-label={t('Thông tin nhanh về {{name}}', {
+                  name: m.senderName || t('Người dùng'),
+                })}
+              >
+                {m.senderName ? m.senderName.trim().charAt(0).toUpperCase() : ''}
+              </button>
+            }
+          >
+            <strong>{m.senderName || t('Người dùng')}</strong>
+            <span>{t('Người tham gia hội thoại')}</span>
+          </Popover>
+        ) : (
+          <span className="msg-avatar invisible" aria-hidden="true">
+            {m.senderName ? m.senderName.trim().charAt(0).toUpperCase() : ''}
+          </span>
+        ))}
       {m.mine && actionsBar}
       {bubble}
       {!m.mine && actionsBar}

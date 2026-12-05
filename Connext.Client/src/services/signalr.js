@@ -273,7 +273,8 @@ export async function startConnection() {
       await flushConversationJoins(conn);
       return true;
     } catch (error) {
-      if (getConnection() === conn) setConnection(null);
+      if (getConnection() !== conn) return false;
+      setConnection(null);
       useUiStore
         .getState()
         .setConnectionStatus(

@@ -1114,19 +1114,59 @@ a:hover {
 
 .msg-image {
   display: block;
-  width: 220px;
-  max-width: 100%;
-  height: 160px;
-  object-fit: cover;
-  border-radius: var(--cnx-radius-sm);
+  width: auto;
+  height: auto;
+  max-width: min(280px, calc(100vw - 120px));
+  max-height: 300px;
+  object-fit: contain;
   cursor: pointer;
+}
+
+.msg.msg-image-message {
+  padding: 10px;
+  background: var(--cnx-selected);
+  color: var(--cnx-text);
+  box-shadow: none;
+}
+
+.msg-attachment-image,
+.msg-attachment-file,
+.msg-attachment-video {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.msg-attachment-caption {
+  margin-bottom: 8px;
+  font-size: var(--cnx-text-sm);
+  line-height: 1.4;
+}
+
+.msg-image-card {
+  width: max-content;
+  max-width: min(320px, 100%);
+  overflow: hidden;
+}
+
+.msg-image-card .msg-image-wrap {
+  display: grid;
+  place-items: center;
+  min-width: min(180px, 100%);
+  min-height: 80px;
+}
+
+.msg-image-details {
+  min-width: 0;
+  padding-top: 8px;
+  color: var(--cnx-muted);
+  font-size: 12px;
 }
 
 .msg-image-placeholder {
   display: grid;
   place-items: center;
-  width: min(220px, 100%);
-  min-height: 72px;
+  width: min(280px, 100%);
+  min-height: 100px;
   padding: 10px;
   border: 1px dashed var(--cnx-border);
   border-radius: var(--cnx-radius-sm);
@@ -1138,19 +1178,183 @@ a:hover {
 .msg-file {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-decoration: underline;
-  word-break: break-all;
+  gap: 10px;
+  width: min(280px, 100%);
+  min-width: 190px;
+  padding: 10px 12px;
+  border: 1px solid var(--cnx-border);
+  border-radius: 12px;
+  background: var(--cnx-surface);
+  color: var(--cnx-text);
+  text-decoration: none;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.msg-file:hover {
+  border-color: var(--cnx-primary);
+  background: var(--cnx-surface-muted);
+  transform: translateY(-1px);
+}
+
+.msg-file:focus-visible {
+  outline: 2px solid var(--cnx-light);
+  outline-offset: 2px;
+}
+
+.msg-file-icon {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 42px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(21, 101, 216, 0.12);
+  color: var(--cnx-primary);
+}
+
+.msg-file-icon.is-pdf {
+  background: #fde8e8;
+  color: #d93025;
 }
 
 .msg-file i {
-  font-size: 18px;
+  font-size: 20px;
+}
+
+.msg-file-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.msg-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.msg-file-size {
+  color: var(--cnx-muted);
+  font-size: 11px;
+}
+
+.msg-file-hint {
+  padding: 7px 4px 0;
+  color: var(--cnx-muted);
+  font-size: 11px;
+}
+
+.msg-file-download {
+  flex: 0 0 auto;
+  color: var(--cnx-muted);
+  font-size: 14px !important;
+}
+
+.msg-video-wrap {
+  width: min(300px, 100%);
+  max-width: 100%;
+}
+
+.msg-video-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #202124;
+  object-fit: contain;
+}
+
+.msg-video-preview {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: #202124;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.msg-video-preview:hover {
+  background: #303134;
+}
+
+.msg-video-preview i {
+  font-size: 38px;
+}
+
+.msg-video-preview:focus-visible {
+  outline: 2px solid var(--cnx-light);
+  outline-offset: 3px;
+}
+
+.msg-video-placeholder {
+  display: grid;
+  width: 100%;
+  min-height: 150px;
+  place-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: #202124;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+.msg-video-details {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.msg-video-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.msg-video-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-download-button {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.msg-download-button:hover {
+  background: var(--cnx-selected);
+}
+
+.msg-download-button:focus-visible {
+  outline: 2px solid var(--cnx-light);
+  outline-offset: 2px;
 }
 
 .conv-media-grid {
@@ -2570,6 +2774,16 @@ a:hover {
   max-width: 100%;
 }
 
+.msg-line.has-image-message .msg-bubble-col {
+  width: fit-content;
+  max-width: min(360px, 68%);
+}
+
+.msg-line.has-image-message .msg {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .msg-sender-name {
   font-size: 11px;
   font-weight: 600;
@@ -2898,9 +3112,8 @@ a:hover {
   position: relative;
 }
 
-.msg-file-size {
-  font-size: 11px;
-  opacity: 0.75;
+.msg-image-wrap .msg-image-placeholder {
+  margin: 0;
 }
 
 .msg-upload-progress {
@@ -3247,6 +3460,10 @@ a:hover {
 
   .msg-bubble-col {
     max-width: 82%;
+  }
+
+  .msg-line.has-image-message .msg-bubble-col {
+    max-width: min(360px, 82%);
   }
 
   .emoji-picker-popover {

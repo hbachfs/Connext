@@ -58,6 +58,11 @@ Giao diện hỗ trợ tiếng Việt và tiếng Anh. Dùng nút `EN`/`VI` trê
 | `sonner`                      | `2.0.7`   | Toast có hỗ trợ theme/accessibility; `src/store/uiStore.js` giữ nguyên API `toast.success/error/info/warning`. |
 | `linkify-react` + `linkifyjs` | `4.3.2`   | Phát hiện URL và render thành liên kết React an toàn, không dùng HTML nội suy.                                 |
 | `react-dropzone`              | `14.3.8`  | Quản lý kéo-thả, chọn nhiều tệp và từ chối tệp không đúng loại.                                                |
+| `react-pdf`                   | `11.x`    | Hiển thị PDF phía client; worker PDF được Vite đóng gói cùng ứng dụng.                                         |
+| `video.js`                    | `8.x`     | Phát video responsive với tốc độ phát tùy chọn.                                                                |
+| `react-photo-view`            | `1.x`     | Xem ảnh dạng lightbox, hỗ trợ zoom và điều hướng.                                                              |
+| `lucide-react`                | `1.x`     | Bộ biểu tượng React tree-shakable dùng cho giao diện media.                                                    |
+| `pretty-bytes`                | `7.x`     | Định dạng dung lượng tệp; dự án bật ESM qua `"type": "module"`.                                                 |
 | `browser-image-compression`   | `2.0.2`   | Nén JPG/PNG/WebP trong Web Worker; worker được đóng gói nội bộ, GIF không nén.                                 |
 | `yet-another-react-lightbox`  | `3.25.0`  | Lightbox có điều hướng, cảm ứng, zoom và tải ảnh; chỉ tải chunk khi mở ảnh.                                    |
 | `emoji-picker-react`          | `5.1.4`   | Emoji picker hỗ trợ React 19, bàn phím, giao diện sáng/tối và bộ dữ liệu dịch vi/en; lazy-load khi mở.         |
@@ -68,6 +73,14 @@ Giao diện hỗ trợ tiếng Việt và tiếng Anh. Dùng nút `EN`/`VI` trê
 Danh sách tin nhắn dùng `react-virtuoso` và theo dõi prepend mà không đổi hợp đồng API. API hiện chưa có cursor/`before`, nên store chỉ tải một trang được backend hỗ trợ; ảo hóa sẽ có ích khi dữ liệu nhiều hơn được cung cấp.
 
 `@emoji-mart/react` không được cài vì phiên bản `1.1.1` hiện khai báo peer React chỉ đến 18. Picker dùng `emoji-picker-react@5.1.4` (peer `react >=16.8`); locale emoji được tải riêng theo ngôn ngữ đang chọn.
+
+### Demo media
+
+Chạy `npm run dev`, sau đó mở `http://localhost:5173/media-demo`. Trang demo có PDF, video và sáu ảnh mẫu; có thể tải tệp PDF/ảnh/video của bạn để thay nội dung mẫu. Các đường dẫn mẫu được tải từ máy chủ công khai nên cần kết nối Internet.
+
+PDF dùng worker `pdfjs-dist/build/pdf.worker.min.mjs` do Vite đóng gói; giữ các CSS Annotation/Text Layer của `react-pdf`. Nếu worker không tải, kiểm tra lỗi Network và phiên bản `react-pdf`/`pdfjs-dist`. Nếu PDF mất lớp chú thích hoặc text, xác nhận hai CSS này được import trong `PdfViewer.jsx`.
+
+Trang demo là component client-only; nếu chuyển sang Next.js, đặt `'use client'` cho trang/component chứa các thư viện trình duyệt. `FileUploader` và `MediaDemo` thu hồi các Blob URL khi thay đổi hoặc unmount; không lưu URL cũ sau khi đã thay danh sách tệp. Trình duyệt phải hỗ trợ định dạng video được chọn; máy chủ mẫu cũng có thể giới hạn truy cập hoặc ngừng cung cấp.
 
 ## REST API đã nối
 
