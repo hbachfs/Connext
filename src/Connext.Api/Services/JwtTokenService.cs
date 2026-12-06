@@ -31,7 +31,9 @@ public class JwtTokenService : IJwtTokenService
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.MobilePhone, user.PhoneNumber),
-            new Claim(ClaimTypes.Name, user.DisplayName)
+            new Claim(ClaimTypes.Name, user.DisplayName),
+            // Id phiên đăng nhập để liệt kê/thu hồi thiết bị
+            new Claim(UserAccountService.SessionClaimType, Guid.NewGuid().ToString())
         };
 
         var token = new JwtSecurityToken(

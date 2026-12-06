@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PasswordInput from '../components/common/PasswordInput.jsx';
+import ImageCropper from '../components/profile/ImageCropper.jsx';
+import ProfileSkeleton from '../components/skeleton/ProfileSkeleton.jsx';
 import LoadingButton from '../components/common/LoadingButton.jsx';
 import NetworkErrorState from '../components/common/NetworkErrorState.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
+import useAvatarSrc from '../components/common/useAvatarSrc';
+import { acquireAuthedImageUrl, isProtectedApiPath } from '../api/mediaApi';
+import { compressImage } from '../utils/compressImage';
+
+// Lấy lại file ảnh đại diện hiện tại (tải kèm token) để tải lên lại sau khi cập nhật hồ sơ
+async function getCurrentAvatarFile(apiPath) {
+  const blobUrl = await acquireAuthedImageUrl(apiPath);
+  const blob = await fetch(blobUrl).then((res) => res.blob());
+  const fileName = apiPath.split('/').pop() || 'avatar.png';
+  return new File([blob], fileName, { type: blob.type || 'image/png' });
+}
 import { useAuthStore } from '../store/authStore';
 import { toast } from '../store/uiStore';
 import * as userApi from '../api/userApi';
@@ -29,7 +42,6 @@ export default function ProfilePage() {
     fullName: '',
     email: '',
     phone: '',
-    gender: 'Nam',
     avatarUrl: '',
   });
   const [avatarFile, setAvatarFile] = useState(null);
@@ -65,8 +77,8 @@ export default function ProfilePage() {
   const [deleteConfirmationError, setDeleteConfirmationError] = useState('');
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [cropperOpen, setCropperOpen] = useState(false);
 
-  const avatarInput = useRef(null);
   const fullNameRef = useRef(null);
   const emailRef = useRef(null);
   const curPassRef = useRef(null);
@@ -135,7 +147,6 @@ export default function ProfilePage() {
       fullName: user.fullName ?? user.displayName ?? '',
       email: user.email ?? '',
       phone: user.phone ?? user.phoneNumber ?? '',
-      gender: user.gender ?? 'Nam',
       avatarUrl: user.avatarUrl ?? '',
     });
   }, [user]);
@@ -149,21 +160,6 @@ export default function ProfilePage() {
   const setPassword = (key) => (e) => {
     setPasswords((p) => ({ ...p, [key]: e.target.value }));
     setPassErrors((prev) => (prev[key] ? { ...prev, [key]: '' } : prev));
-  };
-
-  const handleAvatarChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error(t('Vui lòng chọn tệp hình ảnh hợp lệ'));
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error(t('Ảnh đại diện tối đa 5MB'));
-      return;
-    }
-    setAvatarFile(file);
-    setPreview(URL.createObjectURL(file));
   };
 
   const handleUpdateProfile = async (e) => {
@@ -181,23 +177,32 @@ export default function ProfilePage() {
       emailRef.current?.focus();
       return;
     }
-    if (avatarFile) {
-      toast.warning(t('Backend chưa có API upload ảnh đại diện; ảnh xem trước chưa được lưu.'));
-      return;
-    }
     if (savingProfile) return;
 
     setSavingProfile(true);
     try {
-      const avatarUrl = /^https?:\/\//i.test(form.avatarUrl) ? form.avatarUrl : undefined;
+      // PUT /users/me luôn ghi đè avatarUrl (không gửi = xóa ảnh) và chỉ nhận link http đầy đủ,
+      // nên ảnh đã tải lên (/api/users/...) không gửi lại được. Vì vậy:
+      // 1) chưa chọn ảnh mới mà đang có ảnh đã tải lên → giữ lại file ảnh hiện tại để tải lại
+      // 2) cập nhật tên/email trước, 3) rồi mới tải ảnh lên (PUT /users/me/avatar)
+      let fileToUpload = avatarFile;
+      if (!fileToUpload && isProtectedApiPath(user?.avatarUrl)) {
+        fileToUpload = await compressImage(await getCurrentAvatarFile(user.avatarUrl));
+      }
+      const absoluteAvatarUrl = /^https?:\/\//i.test(form.avatarUrl) ? form.avatarUrl : undefined;
       const data = await userApi.updateProfile({
         fullName: form.fullName.trim(),
         email: form.email.trim(),
-        avatarUrl,
+        avatarUrl: absoluteAvatarUrl,
       });
-      updateUser(
-        data ?? { ...form, fullName: form.fullName.trim(), ...(avatarUrl ? { avatarUrl } : {}) },
-      );
+      updateUser(data ?? { ...form, fullName: form.fullName.trim() });
+      if (fileToUpload) {
+        const { avatarUrl: uploadedUrl } = await userApi.uploadAvatar(fileToUpload);
+        updateUser({ avatarUrl: uploadedUrl });
+        setForm((f) => ({ ...f, avatarUrl: uploadedUrl }));
+        setAvatarFile(null);
+        setPreview(null);
+      }
       toast.success(t('Cập nhật hồ sơ thành công'));
     } catch (err) {
       toast.error(getErrorMessage(err, t('Cập nhật hồ sơ thất bại')));
@@ -306,7 +311,9 @@ export default function ProfilePage() {
     }
   };
 
-  const avatarSrc = preview || user?.avatarUrl;
+  // Ảnh đại diện đã lưu là "/api/users/..." cần token, nên tải qua useAvatarSrc
+  const savedAvatarSrc = useAvatarSrc(user?.avatarUrl);
+  const avatarSrc = preview || savedAvatarSrc;
   const strength = getPasswordStrength(passwords.newPassword);
 
   return (
@@ -325,6 +332,9 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {loadingProfile && !user ? (
+        <ProfileSkeleton />
+      ) : (
       <form className="profile-info" onSubmit={handleUpdateProfile} noValidate>
         <div>
           <div className="profile-avatar">
@@ -340,7 +350,7 @@ export default function ProfilePage() {
               className="avatar-upload"
               title={t('Đổi ảnh đại diện')}
               aria-label={t('Đổi ảnh đại diện')}
-              onClick={() => avatarInput.current.click()}
+              onClick={() => setCropperOpen(true)}
             >
               <img src="/assets/upload.svg" height="24" alt="" />
             </button>
@@ -359,14 +369,6 @@ export default function ProfilePage() {
               </button>
             )}
           </div>
-          <input
-            type="file"
-            id="avatarInput"
-            ref={avatarInput}
-            className="hidden"
-            accept="image/*"
-            onChange={handleAvatarChange}
-          />
         </div>
 
         <div className="profile-fields">
@@ -424,27 +426,7 @@ export default function ProfilePage() {
             />
           </div>
 
-          <div>
-            <label htmlFor="gender" className="form-label">
-              {t('Giới tính')}
-            </label>
-            <select
-              id="gender"
-              className="form-select"
-              value={form.gender}
-              disabled
-              title={t('Backend chưa hỗ trợ cập nhật giới tính')}
-              aria-describedby="gender-api-note"
-            >
-              <option value="Nam">{t('Nam')}</option>
-              <option value="Nữ">{t('Nữ')}</option>
-              <option value="Khác">{t('Khác')}</option>
-            </select>
-            <div id="gender-api-note" className="form-text">
-              {t('Chưa thể cập nhật vì API hồ sơ chưa có trường giới tính.')}
-            </div>
-          </div>
-
+          {/* Bỏ ô Giới tính: BE không có trường này nên ô chỉ hiện mà không lưu được */}
           <div className="profile-submit">
             <LoadingButton
               type="submit"
@@ -457,6 +439,7 @@ export default function ProfilePage() {
           </div>
         </div>
       </form>
+      )}
 
       <h2 className="profile-title">{t('Đổi mật khẩu')}</h2>
 
@@ -758,6 +741,22 @@ export default function ProfilePage() {
         loading={deletingAccount}
         onConfirm={handleDeleteAccount}
         onCancel={() => setConfirmDeleteAccount(false)}
+      />
+      <ImageCropper
+        open={cropperOpen}
+        image={avatarSrc || null}
+        aspect={1}
+        cropShape="round"
+        onCancel={() => setCropperOpen(false)}
+        onSave={(blob) => {
+          const file =
+            blob instanceof File
+              ? blob
+              : new File([blob], 'avatar.webp', { type: blob.type || 'image/webp' });
+          setAvatarFile(file);
+          setPreview(URL.createObjectURL(file));
+          setCropperOpen(false);
+        }}
       />
     </main>
   );

@@ -114,7 +114,14 @@ export function mapMessage(raw, conversationId) {
     type,
     time: raw.createdAt,
     mine,
-    status: mine ? (deliveredToUserIds.length > 0 ? 'delivered' : 'sent') : null,
+    // Đã có người đọc → "Đã xem"; đã tới máy người nhận → "Đã nhận"; còn lại → "Đã gửi"
+    status: mine
+      ? (raw.readByUserIds ?? []).length > 0
+        ? 'seen'
+        : deliveredToUserIds.length > 0
+          ? 'delivered'
+          : 'sent'
+      : null,
     deliveredToUserIds,
     reactions: mapReactions(raw.reactions, currentUserId),
     // Tin Image/File của BE có media { id, fileName, size }

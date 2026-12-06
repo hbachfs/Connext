@@ -1,8 +1,6 @@
 import {
   Fragment,
   forwardRef,
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,6 +11,7 @@ import {
 import { Virtuoso } from 'react-virtuoso';
 import { useNavigate } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
+import { useFriendStore } from '../../store/friendStore';
 import { useCallStore } from '../../store/callStore';
 import { useAuthStore } from '../../store/authStore';
 import { toast, useUiStore } from '../../store/uiStore';
@@ -37,6 +36,8 @@ import {
 } from '../../utils/format';
 import Avatar from '../common/Avatar.jsx';
 import MessageItem from './MessageItem.jsx';
+import MessageInput from './MessageInput.jsx';
+import MessageContextMenu from './MessageContextMenu.jsx';
 import ForwardModal from './ForwardModal.jsx';
 import PollModal from './PollModal.jsx';
 import ConversationInfoPanel from './ConversationInfoPanel.jsx';
@@ -46,9 +47,9 @@ import NetworkErrorState from '../common/NetworkErrorState.jsx';
 import { useTranslation } from 'react-i18next';
 import { useDropzone } from 'react-dropzone';
 import { compressImage } from '../../utils/compressImage.js';
+import Tooltip from '../ui/Tooltip.jsx';
 
 const EMPTY_TYPING_USERS = [];
-const EmojiPicker = lazy(() => import('./EmojiPicker.jsx'));
 const INITIAL_FIRST_ITEM_INDEX = 100000;
 
 const MessageList = forwardRef(function MessageList({ className, ...props }, ref) {
@@ -99,14 +100,43 @@ function MessageStatus({ status }) {
   const { t } = useTranslation();
   if (!status || status === 'sending' || status === 'failed')
     return <div className="msg-status"></div>;
-  return <div className="msg-status">{t(status === 'sent' ? 'Đã gửi' : 'Đã nhận')}</div>;
+  const label = { sent: 'Đã gửi', delivered: 'Đã nhận', seen: 'Đã xem' }[status] ?? 'Đã nhận';
+  return <div className="msg-status">{t(label)}</div>;
 }
 
 export default function ChatPanel({ onOpenImage, targetMessageId, targetConversationId }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const currentConvId = useChatStore((s) => s.currentConvId);
-  const conv = useChatStore((s) => s.conversations.find((c) => sameId(c.id, s.currentConvId)));
+  const storedConv = useChatStore((s) =>
+    s.conversations.find((c) => sameId(c.id, s.currentConvId)),
+  );
+  // Danh sách hội thoại của BE không có trạng thái online, nên lấy từ danh sách bạn bè
+  // (cập nhật realtime qua OnlineChanged): khớp theo recipientId, hoặc tên hội thoại 1-1
+  const peerFriend = useFriendStore((s) =>
+    storedConv && !storedConv.isGroup
+      ? s.friends.find(
+          (f) =>
+            (storedConv.recipientId && sameId(f.id, storedConv.recipientId)) ||
+            (f.name && f.name === storedConv.name),
+        )
+      : null,
+  );
+  const conv =
+    storedConv && peerFriend && storedConv.online === undefined
+      ? {
+          ...storedConv,
+          online: Boolean(peerFriend.online),
+          status: peerFriend.online ? t('Đang hoạt động') : t('Ngoại tuyến'),
+        }
+      : storedConv;
+  // Nhóm: tiêu đề hiện số thành viên (tải từ GET /Conversations/{id}/members khi mở nhóm)
+  const groupMemberCount = useChatStore((s) => s.currentConvMembers.length);
+  const loadConvMembers = useChatStore((s) => s.loadConvMembers);
+  const isGroupConv = Boolean(storedConv?.isGroup);
+  useEffect(() => {
+    if (isGroupConv && currentConvId) loadConvMembers(currentConvId);
+  }, [isGroupConv, currentConvId, loadConvMembers]);
   const messages = useChatStore((s) => s.messages);
   const pinnedMessages = useChatStore((s) => s.pinnedMessages);
   const hasMore = useChatStore((s) => s.hasMore);
@@ -134,6 +164,7 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
   const clearEditingMessage = useChatStore((s) => s.clearEditingMessage);
   const recallMessageLocal = useChatStore((s) => s.recallMessageLocal);
   const deleteMessageLocal = useChatStore((s) => s.deleteMessageLocal);
+  const editMessageLocal = useChatStore((s) => s.editMessageLocal);
   const pinMessageLocal = useChatStore((s) => s.pinMessageLocal);
   const unpinMessageLocal = useChatStore((s) => s.unpinMessageLocal);
   const updatePollLocal = useChatStore((s) => s.updatePollLocal);
@@ -142,7 +173,6 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
   const inCall = useCallStore((s) => !['idle', 'ended'].includes(s.status));
 
   const [text, setText] = useState('');
-  const [emojiOpen, setEmojiOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [matchIdx, setMatchIdx] = useState(0);
@@ -178,33 +208,11 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
     setSearchQuery('');
     setMatchIdx(0);
     setPinsExpanded(false);
-    setEmojiOpen(false);
     setShowScrollBottom(false);
     setFirstItemIndex(INITIAL_FIRST_ITEM_INDEX);
     isAtBottomRef.current = true;
     if (!editingMessage) setText('');
   }, [currentConvId]);
-
-  // Đóng EmojiPicker khi bấm ngoài
-  useEffect(() => {
-    if (!emojiOpen) return;
-    const onClick = (e) => {
-      if (!e.target.closest('.composer-emoji-wrap')) setEmojiOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setEmojiOpen(false);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    };
-    document.addEventListener('click', onClick);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('click', onClick);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [emojiOpen]);
 
   useEffect(
     () => () => {
@@ -345,7 +353,10 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
     if (editingMessage) {
       const targetId = editingMessage.id;
       try {
-        await chatApi.editMessage(currentConvId, targetId, value);
+        const saved = await chatApi.editMessage(currentConvId, targetId, value);
+        editMessageLocal(currentConvId, targetId, saved?.content ?? value, saved?.editedAt);
+        setEditingMessage(null);
+        setText('');
       } catch (err) {
         toast.error(getErrorMessage(err, t('Không thể chỉnh sửa tin nhắn')));
       }
@@ -354,7 +365,6 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
 
     const msg = addMyMessage({ content: value });
     setText('');
-    setEmojiOpen(false);
     clearTimeout(typingTimerRef.current);
     typingActiveRef.current = false;
     sendTyping(currentConvId, false);
@@ -537,14 +547,32 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
     [currentConvId, recallMessageLocal],
   );
 
+  const handleCopyMessage = useCallback(
+    async (message) => {
+      if (!navigator.clipboard?.writeText) {
+        toast.error(t('Trình duyệt không hỗ trợ sao chép'));
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(message.content || message.fileName || '');
+        toast.success(t('Đã sao chép'));
+      } catch {
+        toast.error(t('Không thể sao chép tin nhắn'));
+      }
+    },
+    [t],
+  );
+
+  // Ẩn tin chỉ ở phía mình: lưu ở BE (mọi thiết bị đều ẩn), người khác vẫn thấy
   const handleDeleteForMe = useCallback(
-    (m) => {
-      const persisted = deleteMessageLocal(currentConvId, m.id);
-      toast.info(
-        persisted
-          ? t('Đã ẩn tin nhắn ở phía bạn trên thiết bị này')
-          : t('Đã ẩn tin nhắn trong phiên này; không thể lưu lựa chọn vào thiết bị'),
-      );
+    async (m) => {
+      try {
+        await chatApi.deleteMessageForMe(currentConvId, m.id);
+        deleteMessageLocal(currentConvId, m.id);
+        toast.info(t('Đã xóa tin nhắn ở phía bạn'));
+      } catch (err) {
+        toast.error(getErrorMessage(err, t('Không thể xóa tin nhắn')));
+      }
     },
     [currentConvId, deleteMessageLocal],
   );
@@ -644,31 +672,41 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
           <Avatar item={conv} online={conv.online} />
           <div className="chat-head-meta">
             <div className="fw-bold small text-truncate">{conv.name}</div>
-            <div className={conv.online ? 'online-text' : 'text-muted-cnx small'}>
-              {conv.status || t('Ngoại tuyến')}
-            </div>
+            {conv.isGroup ? (
+              <div className="text-muted-cnx small">
+                {groupMemberCount > 0
+                  ? t('{{count}} thành viên', { count: groupMemberCount })
+                  : t('Nhóm')}
+              </div>
+            ) : (
+              <div className={conv.online ? 'online-text' : 'text-muted-cnx small'}>
+                {conv.status || t('Ngoại tuyến')}
+              </div>
+            )}
           </div>
           <div className="ms-auto d-flex gap-2 gap-md-3">
-            <button
-              type="button"
-              className="icon-btn"
-              title={callHint ?? t('Gọi thoại')}
-              aria-label={callHint ?? t('Gọi thoại')}
-              disabled={callDisabled}
-              onClick={handleCall}
-            >
-              <img src="/assets/phone.svg" height="21" alt="" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              title={callHint ?? t('Gọi video')}
-              aria-label={callHint ?? t('Gọi video')}
-              disabled={callDisabled}
-              onClick={handleVideoCall}
-            >
-              <img src="/assets/camera.svg" height="24" alt="" aria-hidden="true" />
-            </button>
+            <Tooltip content={callHint ?? t('Gọi thoại')}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={callHint ?? t('Gọi thoại')}
+                disabled={callDisabled}
+                onClick={handleCall}
+              >
+                <img src="/assets/phone.svg" height="21" alt="" aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content={callHint ?? t('Gọi video')}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={callHint ?? t('Gọi video')}
+                disabled={callDisabled}
+                onClick={handleVideoCall}
+              >
+                <img src="/assets/camera.svg" height="24" alt="" aria-hidden="true" />
+              </button>
+            </Tooltip>
             <button
               type="button"
               className={`icon-btn ${searchOpen ? 'active' : ''}`}
@@ -679,16 +717,17 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
             >
               <img src="/assets/chat-search.svg" height="22" alt="" aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              className={`icon-btn ${infoPanelOpen ? 'active' : ''}`}
-              title={t('Thông tin hội thoại')}
-              aria-label={t('Thông tin hội thoại')}
-              aria-expanded={infoPanelOpen}
-              onClick={() => setInfoPanelOpen((v) => !v)}
-            >
-              <i className="bi bi-info-circle" aria-hidden="true" />
-            </button>
+            <Tooltip content={t('Thông tin hội thoại')}>
+              <button
+                type="button"
+                className={`icon-btn ${infoPanelOpen ? 'active' : ''}`}
+                aria-label={t('Thông tin hội thoại')}
+                aria-expanded={infoPanelOpen}
+                onClick={() => setInfoPanelOpen((v) => !v)}
+              >
+                <i className="bi bi-info-circle" aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
         </div>
 
@@ -848,25 +887,35 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
                     {showDateChip && (
                       <div className="day-chip">{formatDateDivider(message.time)}</div>
                     )}
-                    <MessageItem
+                    <MessageContextMenu
                       message={message}
-                      isGroupedStart={isGroupedStart}
-                      isGroupedEnd={isGroupedEnd}
-                      isGroupConv={Boolean(conv.isGroup)}
-                      isHighlighted={sameId(message.id, activeSearchId)}
-                      searchQuery={searchOpen ? searchQuery.trim() : ''}
-                      onOpenImage={onOpenImage}
                       onReply={setReplyTo}
+                      onCopy={handleCopyMessage}
                       onForward={setForwardMsg}
-                      onEdit={setEditingMessage}
+                      onTogglePin={handleTogglePinMsg}
                       onRecall={handleRecall}
                       onDeleteForMe={handleDeleteForMe}
-                      onToggleReaction={handleToggleReaction}
-                      onTogglePin={handleTogglePinMsg}
-                      onRetry={handleRetryMsg}
-                      onJumpToMessage={jumpToMessage}
-                      onVotePoll={handleVotePoll}
-                    />
+                    >
+                      <MessageItem
+                        message={message}
+                        isGroupedStart={isGroupedStart}
+                        isGroupedEnd={isGroupedEnd}
+                        isGroupConv={Boolean(conv.isGroup)}
+                        isHighlighted={sameId(message.id, activeSearchId)}
+                        searchQuery={searchOpen ? searchQuery.trim() : ''}
+                        onOpenImage={onOpenImage}
+                        onReply={setReplyTo}
+                        onForward={setForwardMsg}
+                        onEdit={setEditingMessage}
+                        onRecall={handleRecall}
+                        onDeleteForMe={handleDeleteForMe}
+                        onToggleReaction={handleToggleReaction}
+                        onTogglePin={handleTogglePinMsg}
+                        onRetry={handleRetryMsg}
+                        onJumpToMessage={jumpToMessage}
+                        onVotePoll={handleVotePoll}
+                      />
+                    </MessageContextMenu>
                   </Fragment>
                 );
               }}
@@ -955,97 +1004,22 @@ export default function ChatPanel({ onOpenImage, targetMessageId, targetConversa
         )}
 
         {/* Thanh nhập tin nhắn */}
-        <div className="chat-input">
-          <div className="composer-emoji-wrap">
-            <button
-              type="button"
-              className={`icon-btn ${emojiOpen ? 'active' : ''}`}
-              title={t('Biểu tượng cảm xúc')}
-              aria-label={t('Chèn biểu tượng cảm xúc')}
-              aria-expanded={emojiOpen}
-              onClick={() => setEmojiOpen((v) => !v)}
-            >
-              <i className="bi bi-emoji-smile" aria-hidden="true"></i>
-            </button>
-            {emojiOpen && (
-              <Suspense
-                fallback={
-                  <div
-                    className="emoji-picker-popover emoji-picker-state"
-                    role="status"
-                    aria-label={t('Chọn biểu tượng cảm xúc')}
-                  >
-                    {t('Đang tải...')}
-                  </div>
-                }
-              >
-                <EmojiPicker
-                  onSelect={insertEmoji}
-                  resolvedTheme={resolvedTheme}
-                  inputRef={inputRef}
-                />
-              </Suspense>
-            )}
-          </div>
-
-          <input
-            ref={inputRef}
-            type="text"
-            id="msgInput"
-            className="chat-box"
-            placeholder={t(
-              editingMessage ? 'Nhập nội dung mới...' : 'Nhập tin nhắn (có thể dán ảnh)...',
-            )}
-            aria-label={t('Nhập tin nhắn')}
-            maxLength={2000}
-            value={text}
-            onChange={handleTypingChange}
-            onPaste={handlePaste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSendText();
-              } else if (e.key === 'Escape' && editingMessage) {
-                clearEditingMessage();
-                setText('');
-              }
-            }}
-          />
-
-          <button
-            type="button"
-            className="icon-btn"
-            title={t('Tạo bình chọn')}
-            aria-label={t('Tạo bình chọn')}
-            onClick={() => setPollOpen(true)}
-          >
-            <i className="bi bi-bar-chart-line" aria-hidden="true"></i>
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            title={t('Đính kèm ảnh hoặc tệp')}
-            aria-label={t('Đính kèm ảnh hoặc tệp')}
-            onClick={open}
-          >
-            <i className="bi bi-paperclip" aria-hidden="true"></i>
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn send-btn"
-            title={t(editingMessage ? 'Lưu chỉnh sửa' : 'Gửi')}
-            aria-label={t(editingMessage ? 'Lưu chỉnh sửa' : 'Gửi tin nhắn')}
-            disabled={!text.trim()}
-            onClick={handleSendText}
-          >
-            <i
-              className={`bi ${editingMessage ? 'bi-check-lg' : 'bi-send-fill'}`}
-              aria-hidden="true"
-            ></i>
-          </button>
-        </div>
+        <MessageInput
+          value={text}
+          inputRef={inputRef}
+          editing={Boolean(editingMessage)}
+          resolvedTheme={resolvedTheme}
+          onChange={handleTypingChange}
+          onPaste={handlePaste}
+          onSend={handleSendText}
+          onInsertEmoji={insertEmoji}
+          onAttach={open}
+          onCreatePoll={() => setPollOpen(true)}
+          onCancelEdit={() => {
+            clearEditingMessage();
+            setText('');
+          }}
+        />
 
         <ForwardModal
           message={forwardMsg}

@@ -1,4 +1,6 @@
 import { RING_TIMEOUT_MS } from '../config';
+import * as chatApi from '../api/chatApi';
+import { useAuthStore } from '../store/authStore';
 import { useCallStore } from '../store/callStore';
 import { useChatStore } from '../store/chatStore';
 import { useFriendStore } from '../store/friendStore';
@@ -18,6 +20,12 @@ let screenSender = null;
 let pendingCandidates = [];
 let ringTimer = null;
 let endedTimer = null;
+let connectTimer = null;
+let hasTurnServer = false;
+
+// Sau khi bấm nghe, nếu quá thời gian này mà hai máy vẫn chưa nối được tiếng/hình thì kết thúc
+// và báo lý do, thay vì đứng mãi ở "Đang kết nối...".
+const CONNECT_TIMEOUT_MS = 20000;
 
 const state = () => useCallStore.getState();
 const parse = (value) => (typeof value === 'string' ? JSON.parse(value) : value);
@@ -26,6 +34,8 @@ const isBusy = () => !['idle', 'ended'].includes(state().status);
 function stopMedia() {
   clearTimeout(ringTimer);
   ringTimer = null;
+  clearTimeout(connectTimer);
+  connectTimer = null;
   screenStream?.getTracks().forEach((track) => {
     track.onended = null;
     track.stop();
@@ -102,8 +112,33 @@ async function getMedia(callType) {
   return localStream;
 }
 
+// Gọi khi chuyển sang "Đang kết nối...": hết giờ mà chưa nối được thì kết thúc kèm lý do rõ ràng.
+// Hai máy ở hai mạng khác nhau (4G với Wi-Fi trường) thường cần máy chủ TURN để chuyển tiếp;
+// chỉ có STUN thì nhiều mạng chặn kết nối trực tiếp.
+function startConnectTimer() {
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (state().status !== 'connecting') return;
+    hangUp(
+      hasTurnServer
+        ? i18n.t('Không kết nối được âm thanh/video. Vui lòng kiểm tra mạng và thử lại.')
+        : i18n.t(
+            'Không kết nối được âm thanh/video: hai thiết bị ở hai mạng khác nhau cần máy chủ TURN (máy chủ hiện chưa cấu hình TURN).',
+          ),
+    );
+  }, CONNECT_TIMEOUT_MS);
+}
+
 async function createPeer(conversationId) {
   const iceServers = toRtcIceServers(await invoke(HUB_METHOD.getIceServers, conversationId));
+  hasTurnServer = iceServers.some((server) =>
+    [].concat(server.urls ?? []).some((url) => /^turns?:/i.test(url)),
+  );
+  if (!hasTurnServer) {
+    console.warn(
+      '[Call] Máy chủ chỉ trả STUN, chưa có TURN: gọi giữa hai mạng khác nhau có thể không nối được.',
+    );
+  }
   pc = new RTCPeerConnection({ iceServers });
   pc.onicecandidate = (event) => {
     if (!event.candidate) return;
@@ -119,8 +154,11 @@ async function createPeer(conversationId) {
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
-    if (pc.connectionState === 'connected') state().setActive();
-    else if (pc.connectionState === 'failed') {
+    if (pc.connectionState === 'connected') {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+      state().setActive();
+    } else if (pc.connectionState === 'failed') {
       hangUp(i18n.t('Mất kết nối cuộc gọi'));
     }
   };
@@ -143,11 +181,14 @@ function requiresVideo(description) {
 }
 
 async function handleOffer(conversationId, fromUserId, payload) {
-  if (
-    !sameId(conversationId, state().convId) ||
-    !['connecting', 'incoming'].includes(state().status)
-  )
+  if (!sameId(conversationId, state().convId)) return;
+  // BE gửi offer tới mọi tab của người nhận. Tab còn đang đổ chuông nghĩa là người dùng đã
+  // nghe máy ở tab/thiết bị khác: chỉ tắt chuông, KHÔNG gọi EndCall (sẽ cắt cuộc gọi kia).
+  if (state().status === 'incoming') {
+    finish();
     return;
+  }
+  if (state().status !== 'connecting' || !pc) return;
   try {
     const offer = parse(payload);
     if (requiresVideo(offer) && !localStream?.getVideoTracks().length) {
@@ -196,9 +237,40 @@ function handleIncomingCall(conversationId, callerId) {
   ringTimer = setTimeout(() => finish('Cuộc gọi nhỡ'), RING_TIMEOUT_MS);
 }
 
+// BE chưa trả recipientId/members trong danh sách hội thoại, nên FE tự dò id người bên kia:
+// 1) từ tin nhắn đã tải của người còn lại; 2) từ bạn bè trùng tên hội thoại 1-1
+//    (BE đặt tên hội thoại 1-1 = tên người kia), xác nhận lại bằng POST /Conversations/direct/{id}.
+async function resolveDirectRecipientId(conversation) {
+  const myId = useAuthStore.getState().user?.id;
+  const fromMessages = useChatStore
+    .getState()
+    .messages.find(
+      (m) => sameId(m.conversationId, conversation.id) && m.senderId && !sameId(m.senderId, myId),
+    );
+  if (fromMessages) return fromMessages.senderId;
+
+  let friends = useFriendStore.getState().friends;
+  if (!friends.length) {
+    await useFriendStore.getState().loadFriends();
+    friends = useFriendStore.getState().friends;
+  }
+  const candidates = friends.filter((f) => f.name && f.name === conversation.name);
+  for (const friend of candidates) {
+    const direct = await chatApi.getOrCreateDirectConversation(friend.id);
+    if (sameId(direct?.id, conversation.id)) return friend.id;
+  }
+  return null;
+}
+
 export async function startCall(conversation, callType = 'audio') {
   if (isBusy() || conversation.isGroup) return;
-  const recipientId = conversation.recipientId ?? conversation.userId ?? conversation.peerUserId;
+  let recipientId = conversation.recipientId ?? conversation.userId ?? conversation.peerUserId;
+  if (!recipientId) {
+    recipientId = await resolveDirectRecipientId(conversation);
+    if (recipientId) {
+      useChatStore.getState().updateConversationLocal(conversation.id, { recipientId });
+    }
+  }
   if (!recipientId) throw new Error(i18n.t('Không xác định được userId của người nhận cuộc gọi'));
   if (!isConnected()) throw new Error(i18n.t('Chưa kết nối tới máy chủ realtime'));
 
@@ -226,6 +298,7 @@ export async function acceptCall() {
   if (status !== 'incoming') return;
   clearTimeout(ringTimer);
   state().setStatus('connecting');
+  startConnectTimer();
 
   try {
     await getMedia('audio');
@@ -408,6 +481,7 @@ export function registerCallHandlers(conn) {
     }
     try {
       state().setStatus('connecting');
+      startConnectTimer();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await invoke(

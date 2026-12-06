@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '../common/Avatar.jsx';
 import ConfirmModal from '../common/ConfirmModal.jsx';
-import LoadingButton from '../common/LoadingButton.jsx';
+import { compressImage } from '../../utils/compressImage';
 import { useChatStore } from '../../store/chatStore';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from '../../store/uiStore';
@@ -89,9 +89,6 @@ export default function ConversationInfoPanel({ onClose }) {
   const [nameValue, setNameValue] = useState('');
   const [nameBusy, setNameBusy] = useState(false);
   const nameInputRef = useRef(null);
-  const [editingAvatar, setEditingAvatar] = useState(false);
-  const [avatarUrlValue, setAvatarUrlValue] = useState('');
-  const [avatarError, setAvatarError] = useState('');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef(null);
 
@@ -103,6 +100,8 @@ export default function ConversationInfoPanel({ onClose }) {
   // Xác nhận xóa thành viên / rời nhóm
   const [confirmKick, setConfirmKick] = useState(null); // { member }
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDisband, setConfirmDisband] = useState(false);
+  const [disbandBusy, setDisbandBusy] = useState(false);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [kickBusy, setKickBusy] = useState(false);
   const [roleBusyId, setRoleBusyId] = useState(null);
@@ -140,19 +139,15 @@ export default function ConversationInfoPanel({ onClose }) {
     }
   }, [editingName, conv?.name]);
 
-  useEffect(() => {
-    if (editingAvatar) {
-      setAvatarUrlValue(conv?.avatarUrl || '');
-      setAvatarError('');
-      requestAnimationFrame(() => avatarInputRef.current?.focus());
-    }
-  }, [editingAvatar, conv?.avatarUrl]);
-
   if (!conv) return null;
 
   const isGroup = conv.isGroup;
-  const myRole = currentConvMembers.find((m) => sameId(m.id, me?.id))?.role;
+  const myMember = currentConvMembers.find((m) => sameId(m.id, me?.id));
+  const myRole = myMember?.role;
+  // Quản trị viên: đổi tên, ảnh nhóm, vai trò. Chủ nhóm (người tạo): thêm/xóa thành viên, giải tán
+  // (BE chỉ cho người tạo nhóm làm 3 việc này — mục 15, 16, 17 của thầy).
   const isAdmin = myRole === 'Admin';
+  const isOwner = Boolean(myMember?.isOwner);
 
   // Danh sách bạn chưa trong nhóm để thêm
   const friendsNotInGroup = friends.filter(
@@ -186,30 +181,26 @@ export default function ConversationInfoPanel({ onClose }) {
     }
   };
 
-  const handleSaveAvatar = async (event) => {
-    event.preventDefault();
-    const url = avatarUrlValue.trim();
-    let parsed;
-    try {
-      parsed = new URL(url);
-    } catch {
-      setAvatarError(t('Vui lòng nhập URL ảnh hợp lệ'));
-      avatarInputRef.current?.focus();
+  // Chọn ảnh từ máy → nén → PUT /Conversations/{id}/avatar/upload (chỉ quản trị viên)
+  const handleGroupAvatarFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || avatarBusy) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error(t('Vui lòng chọn tệp hình ảnh hợp lệ'));
       return;
     }
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      setAvatarError(t('URL ảnh phải bắt đầu bằng http:// hoặc https://'));
-      avatarInputRef.current?.focus();
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t('Ảnh nhóm tối đa 5MB'));
       return;
     }
-    if (avatarBusy) return;
-
     setAvatarBusy(true);
-    setAvatarError('');
     try {
-      await chatApi.updateGroupAvatar(currentConvId, url);
-      updateConversationLocal(currentConvId, { avatarUrl: url });
-      setEditingAvatar(false);
+      const { avatarUrl } = await chatApi.uploadGroupAvatar(
+        currentConvId,
+        await compressImage(file),
+      );
+      updateConversationLocal(currentConvId, { avatarUrl });
       toast.success(t('Đã cập nhật ảnh nhóm'));
     } catch (error) {
       toast.error(getErrorMessage(error, t('Không thể cập nhật ảnh nhóm')));
@@ -281,6 +272,23 @@ export default function ConversationInfoPanel({ onClose }) {
     setConfirmLeave(false);
   };
 
+  // Mục 17: trưởng nhóm giải tán nhóm
+  const handleDisbandGroup = async () => {
+    if (disbandBusy) return;
+    setDisbandBusy(true);
+    try {
+      await chatApi.disbandGroup(currentConvId);
+      removeConversation(currentConvId);
+      toast.success(t('Đã giải tán nhóm'));
+      setConfirmDisband(false);
+      navigate('/chat');
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('Không thể giải tán nhóm')));
+    } finally {
+      setDisbandBusy(false);
+    }
+  };
+
   const handleBlockToggle = async () => {
     if (!otherUser) return;
     try {
@@ -313,58 +321,25 @@ export default function ConversationInfoPanel({ onClose }) {
         <div className="conv-info-avatar-wrap">
           <Avatar src={conv.avatarUrl} name={conv.name} size={72} className="conv-info-avatar" />
         </div>
-        {isGroup &&
-          isAdmin &&
-          (editingAvatar ? (
-            <form className="conv-avatar-edit" onSubmit={handleSaveAvatar}>
-              <label htmlFor="conv-avatar-url">{t('URL ảnh nhóm')}</label>
-              <input
-                ref={avatarInputRef}
-                id="conv-avatar-url"
-                type="url"
-                value={avatarUrlValue}
-                maxLength={2048}
-                aria-invalid={Boolean(avatarError)}
-                aria-describedby={avatarError ? 'conv-avatar-error' : 'conv-avatar-help'}
-                onChange={(event) => {
-                  setAvatarUrlValue(event.target.value);
-                  if (avatarError) setAvatarError('');
-                }}
-                disabled={avatarBusy}
-              />
-              {avatarError ? (
-                <div id="conv-avatar-error" className="field-error" role="alert">
-                  {avatarError}
-                </div>
-              ) : (
-                <div id="conv-avatar-help" className="form-text">
-                  {t('API hiện nhận URL ảnh; backend chưa có endpoint upload ảnh.')}
-                </div>
-              )}
-              <div className="conv-avatar-actions">
-                <button
-                  type="button"
-                  className="btn btn-gray btn-sm"
-                  disabled={avatarBusy}
-                  onClick={() => setEditingAvatar(false)}
-                >
-                  {t('Hủy')}
-                </button>
-                <LoadingButton
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  loading={avatarBusy}
-                  loadingText={t('Đang lưu...')}
-                >
-                  {t('Lưu')}
-                </LoadingButton>
-              </div>
-            </form>
-          ) : (
-            <button type="button" className="btn-link" onClick={() => setEditingAvatar(true)}>
-              {t('Đổi ảnh nhóm')}
+        {isGroup && isAdmin && (
+          <>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              className="hidden"
+              onChange={handleGroupAvatarFile}
+            />
+            <button
+              type="button"
+              className="btn-link"
+              disabled={avatarBusy}
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              {avatarBusy ? t('Đang tải ảnh lên...') : t('Đổi ảnh nhóm')}
             </button>
-          ))}
+          </>
+        )}
         {editingName ? (
           <div className="conv-info-name-edit">
             <input
@@ -447,8 +422,8 @@ export default function ConversationInfoPanel({ onClose }) {
           <div className="conv-info-members">
             {isGroup ? (
               <>
-                {/* Nút thêm thành viên */}
-                {isAdmin && (
+                {/* Nút thêm thành viên: chỉ chủ nhóm */}
+                {isOwner && (
                   <button
                     className="add-member-btn"
                     onClick={() => setAddMemberOpen((v) => !v)}
@@ -521,17 +496,24 @@ export default function ConversationInfoPanel({ onClose }) {
                             {member.name}
                             {isMe && <span className="member-me-badge"> ({t('Bạn')})</span>}
                           </span>
-                          {memberIsAdmin && (
+                          {member.isOwner ? (
                             <span className="member-role-badge">{t('Trưởng nhóm')}</span>
+                          ) : (
+                            memberIsAdmin && (
+                              <span className="member-role-badge">{t('Quản trị viên')}</span>
+                            )
                           )}
                         </div>
-                        {/* Hành động (chỉ admin mới thấy, và không tự thực hiện với chính mình) */}
-                        {isAdmin && !isMe && (
+                        {/* Hành động: quản trị viên đổi vai trò, chủ nhóm xóa thành viên.
+                            Không thao tác với chính mình và với chủ nhóm. */}
+                        {isAdmin && !isMe && !member.isOwner && (
                           <div className="member-actions">
                             <button
                               className="icon-btn icon-btn-sm"
                               title={t(
-                                memberIsAdmin ? 'Hạ cấp xuống thành viên' : 'Thăng lên trưởng nhóm',
+                                memberIsAdmin
+                                  ? 'Hạ cấp xuống thành viên'
+                                  : 'Thăng lên quản trị viên',
                               )}
                               aria-label={t(
                                 memberIsAdmin ? 'Hạ cấp {{name}}' : 'Thăng quyền {{name}}',
@@ -551,13 +533,15 @@ export default function ConversationInfoPanel({ onClose }) {
                                 />
                               )}
                             </button>
-                            <button
-                              className="icon-btn icon-btn-sm icon-btn-danger"
-                              title={t('Xóa khỏi nhóm')}
-                              onClick={() => setConfirmKick({ member })}
-                            >
-                              <i className="bi bi-x-circle" />
-                            </button>
+                            {isOwner && (
+                              <button
+                                className="icon-btn icon-btn-sm icon-btn-danger"
+                                title={t('Xóa khỏi nhóm')}
+                                onClick={() => setConfirmKick({ member })}
+                              >
+                                <i className="bi bi-x-circle" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -569,6 +553,16 @@ export default function ConversationInfoPanel({ onClose }) {
                 <button className="leave-group-btn" onClick={() => setConfirmLeave(true)}>
                   <i className="bi bi-box-arrow-right" /> {t('Rời nhóm')}
                 </button>
+
+                {/* Giải tán nhóm: chỉ chủ nhóm (người tạo) thấy */}
+                {isOwner && (
+                  <button
+                    className="leave-group-btn disband-group-btn"
+                    onClick={() => setConfirmDisband(true)}
+                  >
+                    <i className="bi bi-trash3" /> {t('Giải tán nhóm')}
+                  </button>
+                )}
               </>
             ) : (
               /* DM — hiện thông tin người kia + nút chặn */
@@ -679,6 +673,20 @@ export default function ConversationInfoPanel({ onClose }) {
         loading={leaveBusy}
         onConfirm={handleLeaveGroup}
         onCancel={() => setConfirmLeave(false)}
+      />
+
+      {/* Confirm giải tán nhóm */}
+      <ConfirmModal
+        open={confirmDisband}
+        title={t('Giải tán nhóm')}
+        message={t(
+          'Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.',
+        )}
+        confirmLabel={t('Giải tán nhóm')}
+        danger
+        loading={disbandBusy}
+        onConfirm={handleDisbandGroup}
+        onCancel={() => setConfirmDisband(false)}
       />
     </div>
   );

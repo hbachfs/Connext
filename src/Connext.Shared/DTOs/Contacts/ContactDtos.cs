@@ -21,6 +21,12 @@ public class FriendResponseDto
     public DateTime? LastSeen { get; set; }
 }
 
+public class FriendSuggestionDto : FriendResponseDto
+{
+    public string PhoneNumber { get; set; } = string.Empty;
+    public int MutualFriends { get; set; }
+}
+
 public class FriendshipRequestDto
 {
     [Required]

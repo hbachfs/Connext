@@ -21,6 +21,15 @@ public static class JwtBearerSetup
                     context.Token = accessToken;
 
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var sid = context.Principal?.FindFirst(UserAccountService.SessionClaimType)?.Value;
+                if (!Guid.TryParse(sid, out var sessionId))
+                    return;
+                var accounts = context.HttpContext.RequestServices.GetService<IUserAccountService>();
+                if (accounts is not null && !await accounts.TouchSessionAsync(sessionId))
+                    context.Fail("Phiên đăng nhập đã bị đăng xuất từ thiết bị khác.");
             }
         };
 
