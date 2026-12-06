@@ -41,19 +41,7 @@ public class ConversationService : IConversationService
                         .Select(other => other.User.DisplayName)
                         .FirstOrDefault()!,
                 IsGroup = member.Conversation.IsGroup,
-                // Hội thoại 1-1: dùng ảnh đại diện và id của người bên kia
-                AvatarUrl = member.Conversation.IsGroup
-                    ? member.Conversation.AvatarUrl
-                    : member.Conversation.Members
-                        .Where(other => other.UserId != userId)
-                        .Select(other => other.User.AvatarUrl)
-                        .FirstOrDefault(),
-                RecipientId = member.Conversation.IsGroup
-                    ? null
-                    : member.Conversation.Members
-                        .Where(other => other.UserId != userId)
-                        .Select(other => (Guid?)other.UserId)
-                        .FirstOrDefault(),
+                AvatarUrl = member.Conversation.AvatarUrl,
                 CreatedAt = member.Conversation.CreatedAt,
                 LastMessage = member.Conversation.Messages
                     .OrderByDescending(message => message.CreatedAt)
@@ -149,10 +137,7 @@ public class ConversationService : IConversationService
             throw new InvalidOperationException("Bạn không thuộc cuộc hội thoại này.");
 
         var messagesQuery = _context.Messages
-            .Where(message => message.ConversationId == conversationId)
-            // Bỏ tin người dùng đã "xóa ở phía mình"
-            .Where(message => !_context.MessageHides.Any(hide =>
-                hide.UserId == userId && hide.MessageId == message.Id));
+            .Where(message => message.ConversationId == conversationId);
         if (beforeMessageId is not null)
         {
             var cursorMessage = await messagesQuery
@@ -747,8 +732,6 @@ public class ConversationService : IConversationService
             throw new InvalidOperationException("Bạn không thuộc cuộc hội thoại này.");
         var messages = await _context.Messages
             .Where(message => message.ConversationId == conversationId && message.IsPinned)
-            .Where(message => !_context.MessageHides.Any(hide =>
-                hide.UserId == userId && hide.MessageId == message.Id))
             .Include(message => message.Sender)
             .Include(message => message.Receipts)
             .Include(message => message.Reactions)
@@ -911,7 +894,7 @@ public class ConversationService : IConversationService
         };
     }
 
-    internal static MessageResponseDto ToResponse(
+    private static MessageResponseDto ToResponse(
         Message message,
         Guid userId = default,
         IReadOnlyCollection<ConversationMemberReadState>? readStates = null) => new()
@@ -963,7 +946,7 @@ public class ConversationService : IConversationService
         DownloadUrl = $"/api/conversations/{asset.ConversationId}/files/{asset.Id}"
     };
 
-    internal sealed record ConversationMemberReadState(
+    private sealed record ConversationMemberReadState(
         Guid UserId,
         DateTime JoinedAt,
         DateTime? LastReadAt);

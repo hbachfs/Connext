@@ -3,29 +3,6 @@ import axiosClient from './axiosClient';
 const objectUrls = new Map();
 const REVOKE_DELAY_MS = 60_000;
 
-// Ảnh đại diện BE trả về dạng "/api/users/{id}/avatar/{file}" và cần token để xem.
-// Thẻ <img> không gắn được header token, nên tải bằng axios rồi dùng blob URL (lưu cache theo đường dẫn).
-const avatarUrls = new Map();
-
-export function isProtectedApiPath(url) {
-  return typeof url === 'string' && /^\/api\//i.test(url);
-}
-
-export function acquireAuthedImageUrl(apiPath) {
-  let promise = avatarUrls.get(apiPath);
-  if (!promise) {
-    promise = axiosClient
-      .get(apiPath.replace(/^\/api/i, ''), { responseType: 'blob' })
-      .then(({ data }) => URL.createObjectURL(data))
-      .catch((error) => {
-        avatarUrls.delete(apiPath);
-        throw error;
-      });
-    avatarUrls.set(apiPath, promise);
-  }
-  return promise;
-}
-
 export function acquireConversationFileUrl(conversationId, fileId) {
   const key = `${conversationId}:${fileId}`;
   let entry = objectUrls.get(key);
@@ -79,15 +56,6 @@ export function releaseConversationFileUrl(conversationId, fileId, { immediate =
   entry.revokeTimer = setTimeout(() => {
     revoke();
   }, REVOKE_DELAY_MS);
-}
-
-// Tải file gốc của một tin (kèm token) thành File để gửi lại sang hội thoại khác (chuyển tiếp)
-export async function fetchConversationFile(conversationId, fileId, fileName) {
-  const { data } = await axiosClient.get(`/Conversations/${conversationId}/files/${fileId}`, {
-    responseType: 'blob',
-    timeout: 120000, // file lớn (video) cần lâu hơn mặc định 15 giây
-  });
-  return new File([data], fileName || 'connext-file', { type: data.type });
 }
 
 export async function downloadConversationFile(conversationId, fileId, fileName) {

@@ -62,12 +62,7 @@ public class ChatHub : Hub
 
         var friends = await GetUnblockedFriendIdsAsync(userId);
         var onlineFriends = await _context.Users
-            .Where(user => friends.Contains(user.Id) && user.IsOnline &&
-                (!_context.UserPrivacySettings.Any(setting => setting.UserId == user.Id) ||
-                 _context.UserPrivacySettings.Any(setting =>
-                     setting.UserId == user.Id &&
-                     (setting.OnlineVisibility == "Everyone" ||
-                      setting.OnlineVisibility == "Friends"))))
+            .Where(user => friends.Contains(user.Id) && user.IsOnline)
             .Select(user => user.Id)
             .ToListAsync();
         foreach (var friendId in onlineFriends)
@@ -80,7 +75,7 @@ public class ChatHub : Hub
             {
                 user.IsOnline = true;
                 await _context.SaveChangesAsync();
-                await NotifyPresenceChangedAsync(userId, friends, true);
+                await NotifyFriendsAsync(userId, friends, true);
             }
         }
 
@@ -108,7 +103,7 @@ public class ChatHub : Hub
                 user.LastSeen = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
                 var friends = await GetUnblockedFriendIdsAsync(userId);
-                await NotifyPresenceChangedAsync(userId, friends, false);
+                await NotifyFriendsAsync(userId, friends, false);
             }
         }
 
@@ -332,27 +327,6 @@ public class ChatHub : Hub
     {
         foreach (var friendId in friendIds)
             await Clients.Group(UserRoom(friendId)).SendAsync("OnlineChanged", userId, isOnline);
-    }
-
-    private async Task NotifyPresenceChangedAsync(
-        Guid userId,
-        IEnumerable<Guid> friendIds,
-        bool isOnline)
-    {
-        var visibility = await _context.UserPrivacySettings
-            .Where(setting => setting.UserId == userId)
-            .Select(setting => setting.OnlineVisibility)
-            .FirstOrDefaultAsync() ?? "Everyone";
-
-        if (visibility == "Everyone")
-        {
-            await Clients.AllExcept([Context.ConnectionId])
-                .SendAsync("OnlineChanged", userId, isOnline);
-        }
-        else if (visibility == "Friends")
-        {
-            await NotifyFriendsAsync(userId, friendIds, isOnline);
-        }
     }
 
     private Guid GetUserId() =>

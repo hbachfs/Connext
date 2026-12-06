@@ -75,23 +75,4 @@ public class ContactsController : ControllerBase
         var result = await _contactService.UnblockUserAsync(CurrentUserId, userId);
         return result ? NoContent() : NotFound("Không tìm thấy lượt chặn.");
     }
-
-    [HttpGet("blocks")]
-    public async Task<IActionResult> GetBlockedUsers()
-    {
-        return Ok(await _contactService.GetBlockedUsersAsync(CurrentUserId));
-    }
-
-    [HttpDelete("requests/{requestId:guid}")]
-    public async Task<IActionResult> CancelRequest(Guid requestId)
-    {
-        var result = await _contactService.CancelRequestAsync(CurrentUserId, requestId);
-        return result ? NoContent() : NotFound("Không tìm thấy lời mời đang chờ của bạn.");
-    }
-
-    [HttpGet("suggestions")]
-    public async Task<IActionResult> GetSuggestions()
-    {
-        return Ok(await _contactService.GetSuggestionsAsync(CurrentUserId));
-    }
 }

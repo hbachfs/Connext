@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import { useChatStore } from '../../store/chatStore';
 import { toast } from '../../store/uiStore';
 import { sendMessage as sendMessageToHub } from '../../services/signalr';
-import * as chatApi from '../../api/chatApi';
-import { fetchConversationFile } from '../../api/mediaApi';
 import { getErrorMessage } from '../../utils/error';
 import { sameId } from '../../utils/format';
 import Avatar from '../common/Avatar.jsx';
@@ -32,16 +30,13 @@ export default function ForwardModal({ message, onClose }) {
   const handleForward = async (e) => {
     e.preventDefault();
     if (!message || selected.length === 0 || sending) return;
-    // Ảnh/file: tải file gốc rồi gửi lại vào từng hội thoại (POST /Conversations/{id}/files)
-    const mediaId = message.mediaId ?? message.fileId;
-    const isMedia = ['image', 'file'].includes(message.type) && mediaId;
-    if (message.type !== 'text' && !isMedia) {
-      toast.warning(t('Chỉ chuyển tiếp được tin chữ, ảnh và file.'));
+    if (message.type !== 'text') {
+      toast.warning(t('Hiện chỉ có thể chuyển tiếp tin nhắn văn bản theo hợp đồng backend.'));
       return;
     }
 
     const content = message.content;
-    if (!isMedia && !content) {
+    if (!content) {
       toast.error(t('Tin nhắn này không có nội dung để chuyển tiếp'));
       return;
     }
@@ -49,25 +44,14 @@ export default function ForwardModal({ message, onClose }) {
     setSending(true);
     let forwardedCount = 0;
     try {
-      const file = isMedia
-        ? await fetchConversationFile(
-            message.conversationId,
-            mediaId,
-            message.fileName || message.content,
-          )
-        : null;
       for (const targetId of selected) {
-        if (file) {
-          await chatApi.uploadFile(targetId, file);
-        } else {
-          const sent = await sendMessageToHub(targetId, {
-            id: `forward-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            type: 'text',
-            content,
-            mentionedUserIds: [],
-          });
-          if (!sent) throw new Error(t('Không thể chuyển tiếp tới một hoặc nhiều cuộc trò chuyện'));
-        }
+        const sent = await sendMessageToHub(targetId, {
+          id: `forward-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: 'text',
+          content,
+          mentionedUserIds: [],
+        });
+        if (!sent) throw new Error(t('Không thể chuyển tiếp tới một hoặc nhiều cuộc trò chuyện'));
         forwardedCount += 1;
       }
       await useChatStore.getState().loadConversations();

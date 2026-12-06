@@ -10,9 +10,6 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
-    public DbSet<MessageHide> MessageHides => Set<MessageHide>();
-    public DbSet<UserSession> UserSessions => Set<UserSession>();
-    public DbSet<UserPrivacySetting> UserPrivacySettings => Set<UserPrivacySetting>();
     public DbSet<Friendship> Friendships => Set<Friendship>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
@@ -196,36 +193,6 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(asset => asset.UploadedBy).WithMany().HasForeignKey(asset => asset.UploadedById)
                 .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        // Bảng thêm bổ sung cho FE
-        modelBuilder.Entity<MessageHide>(entity =>
-        {
-            entity.HasKey(hide => new { hide.UserId, hide.MessageId });
-            entity.HasOne(hide => hide.User).WithMany().HasForeignKey(hide => hide.UserId)
-                .OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(hide => hide.Message).WithMany().HasForeignKey(hide => hide.MessageId)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<UserSession>(entity =>
-        {
-            entity.HasKey(session => session.Id);
-            entity.Property(session => session.DeviceName).HasMaxLength(200);
-            entity.Property(session => session.IpAddress).HasMaxLength(64);
-            entity.HasIndex(session => new { session.UserId, session.RevokedAt });
-            entity.HasOne(session => session.User).WithMany().HasForeignKey(session => session.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<UserPrivacySetting>(entity =>
-        {
-            entity.HasKey(setting => setting.UserId);
-            entity.Property(setting => setting.OnlineVisibility).HasMaxLength(16);
-            entity.Property(setting => setting.WhoCanMessage).HasMaxLength(16);
-            entity.Property(setting => setting.WhoCanCall).HasMaxLength(16);
-            entity.HasOne(setting => setting.User).WithOne().HasForeignKey<UserPrivacySetting>(setting => setting.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

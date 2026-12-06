@@ -19,8 +19,6 @@ export const HUB_EVENT = Object.freeze({
   messageMentioned: 'MessageMentioned',
   typing: 'Typing',
   messageDelivered: 'MessageDelivered',
-  messagesRead: 'MessagesRead',
-  messageEdited: 'MessageEdited',
   messageRecalled: 'MessageRecalled',
   onlineChanged: 'OnlineChanged',
   reactionAdded: 'ReactionAdded',

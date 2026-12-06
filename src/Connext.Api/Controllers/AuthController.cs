@@ -71,13 +71,6 @@ public class AuthController : ControllerBase
         }
 
         _loginAttemptTracker.Reset(request.PhoneNumber);
-        var accounts = HttpContext?.RequestServices?.GetService<IUserAccountService>();
-        if (accounts is not null && !string.IsNullOrEmpty(result.Token))
-            await accounts.RegisterSessionFromTokenAsync(
-                result.UserId,
-                result.Token,
-                Request.Headers.UserAgent.ToString(),
-                HttpContext!.Connection.RemoteIpAddress?.ToString());
         return Ok(result);
     }
 
@@ -88,10 +81,6 @@ public class AuthController : ControllerBase
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return Unauthorized();
         await _authService.LogoutAsync(userId);
-        var accounts = HttpContext?.RequestServices?.GetService<IUserAccountService>();
-        if (accounts is not null &&
-            Guid.TryParse(User.FindFirstValue(UserAccountService.SessionClaimType), out var sessionId))
-            await accounts.RevokeSessionAsync(userId, sessionId);
         return NoContent();
     }
 }

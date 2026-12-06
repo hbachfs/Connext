@@ -226,24 +226,6 @@ namespace Connext.Data.Migrations
                     b.ToTable("Messages");
                 });
 
-            modelBuilder.Entity("Connext.Data.Entities.MessageHide", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("MessageId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("HiddenAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("UserId", "MessageId");
-
-                    b.HasIndex("MessageId");
-
-                    b.ToTable("MessageHides");
-                });
-
             modelBuilder.Entity("Connext.Data.Entities.MessageMention", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -495,68 +477,6 @@ namespace Connext.Data.Migrations
                     b.ToTable("UserBlocks");
                 });
 
-            modelBuilder.Entity("Connext.Data.Entities.UserPrivacySetting", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("OnlineVisibility")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("WhoCanCall")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<string>("WhoCanMessage")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.HasKey("UserId");
-
-                    b.ToTable("UserPrivacySettings");
-                });
-
-            modelBuilder.Entity("Connext.Data.Entities.UserSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("DeviceName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("IpAddress")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<DateTime>("LastActiveAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("RevokedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "RevokedAt");
-
-                    b.ToTable("UserSessions");
-                });
-
             modelBuilder.Entity("Connext.Data.Entities.Conversation", b =>
                 {
                     b.HasOne("Connext.Data.Entities.User", "CreatedBy")
@@ -656,25 +576,6 @@ namespace Connext.Data.Migrations
                     b.Navigation("ReplyToMessage");
 
                     b.Navigation("Sender");
-                });
-
-            modelBuilder.Entity("Connext.Data.Entities.MessageHide", b =>
-                {
-                    b.HasOne("Connext.Data.Entities.Message", "Message")
-                        .WithMany()
-                        .HasForeignKey("MessageId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Connext.Data.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Message");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Connext.Data.Entities.MessageMention", b =>
@@ -823,28 +724,6 @@ namespace Connext.Data.Migrations
                     b.Navigation("BlockedUser");
 
                     b.Navigation("Blocker");
-                });
-
-            modelBuilder.Entity("Connext.Data.Entities.UserPrivacySetting", b =>
-                {
-                    b.HasOne("Connext.Data.Entities.User", "User")
-                        .WithOne()
-                        .HasForeignKey("Connext.Data.Entities.UserPrivacySetting", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Connext.Data.Entities.UserSession", b =>
-                {
-                    b.HasOne("Connext.Data.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Connext.Data.Entities.Conversation", b =>

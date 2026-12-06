@@ -3,9 +3,8 @@ import * as chatApi from '../api/chatApi';
 import { useAuthStore } from './authStore';
 import { useFriendStore } from './friendStore';
 import { getErrorMessage } from '../utils/error';
-import { currentTime, formatLastSeen, sameId, toDate } from '../utils/format';
+import { currentTime, formatLastSeen, sameId } from '../utils/format';
 import { toast } from './uiStore';
-import { applyConvPrefs, isBeforeDeletion, setConvFlag } from './convPrefs';
 import i18n from '../i18n/index.js';
 
 export const PAGE_SIZE = 20;
@@ -31,8 +30,8 @@ function readHiddenMessages() {
 function sortConversations(list) {
   return [...list].sort((a, b) => {
     if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-    const tA = toDate(a.lastMessage?.time || 0).getTime() || 0;
-    const tB = toDate(b.lastMessage?.time || 0).getTime() || 0;
+    const tA = new Date(a.lastMessage?.time || 0).getTime() || 0;
+    const tB = new Date(b.lastMessage?.time || 0).getTime() || 0;
     return tB - tA;
   });
 }
@@ -101,8 +100,7 @@ export const useChatStore = create((set, get) => ({
   setConversations: (list) =>
     set((s) => ({
       conversations: sortConversations(
-        // Gắn ghim / tắt thông báo / lưu trữ / chưa đọc / đã xóa đã lưu trên trình duyệt
-        applyConvPrefs(list).map((c) => (sameId(c.id, s.currentConvId) ? { ...c, unread: 0 } : c)),
+        list.map((c) => (sameId(c.id, s.currentConvId) ? { ...c, unread: 0 } : c)),
       ),
     })),
 
@@ -135,8 +133,6 @@ export const useChatStore = create((set, get) => ({
       keepVisibleId: s.filter === 'unread' ? id : s.keepVisibleId,
       conversations: s.conversations.map((c) => (sameId(c.id, id) ? { ...c, unread: 0 } : c)),
     }));
-    // Mở hội thoại thì bỏ dấu "chưa đọc" người dùng tự đặt
-    setConvFlag('unread', id, false);
     get().loadPinnedMessages(id);
     // Tải ngay trang tin mới nhất. Danh sách (Virtuoso) chỉ hiện khi đã có tin,
     // nên không thể chờ sự kiện "cuộn lên đầu" để tải trang đầu tiên.
@@ -215,8 +211,7 @@ export const useChatStore = create((set, get) => ({
       return;
     }
     if (token !== loadToken) return;
-    // Hội thoại đã "xóa phía mình": không hiện lại các tin có từ trước lúc xóa
-    const list = (page?.items ?? []).filter((m) => !isBeforeDeletion(currentConvId, m.time));
+    const list = page?.items ?? [];
 
     set((s) => {
       const existingIds = new Set(s.messages.map((m) => String(m.id)));
@@ -228,8 +223,7 @@ export const useChatStore = create((set, get) => ({
       let messageStatus = s.messageStatus;
       if (wasFirstLoad) {
         const last = messages[messages.length - 1];
-        // Chỉ hiện trạng thái khi tin cuối là tin chữ/ảnh của mình, không gắn dưới dòng cuộc gọi
-        messageStatus = last?.mine && last.type !== 'system' ? (last.status ?? 'seen') : null;
+        messageStatus = last?.mine ? (last.status ?? 'seen') : null;
       }
       return {
         messages,
@@ -257,9 +251,9 @@ export const useChatStore = create((set, get) => ({
       if (token !== loadToken || !sameId(get().currentConvId, convId)) return;
       set((s) => {
         const hiddenIds = s.hiddenMessagesByConv[String(convId)] ?? [];
-        const visibleLoaded = page.items
-          .filter((message) => !isBeforeDeletion(convId, message.time))
-          .filter((message) => !hiddenIds.some((id) => sameId(id, message.id)));
+        const visibleLoaded = page.items.filter(
+          (message) => !hiddenIds.some((id) => sameId(id, message.id)),
+        );
         const serverIds = new Set(visibleLoaded.map((message) => String(message.id)));
         const pending = s.messages.filter(
           (message) =>
@@ -518,8 +512,7 @@ export const useChatStore = create((set, get) => ({
       const nextTyping = (s.typingByConv[key] || []).filter((u) => !sameId(u.id, m.senderId));
       return {
         messages,
-        // Tin của chính mình cũng quay về qua ReceiveMessage: giữ trạng thái "Đã gửi/Đã nhận"
-        messageStatus: isCurrent ? (m.mine ? (m.status ?? 'sent') : null) : s.messageStatus,
+        messageStatus: isCurrent ? null : s.messageStatus,
         typingByConv: { ...s.typingByConv, [key]: nextTyping },
         conversations: promoteConversation(s.conversations, convId, (c) => ({
           ...c,
@@ -555,20 +548,6 @@ export const useChatStore = create((set, get) => ({
     const convId = get().currentConvId;
     if (convId != null) get().recallMessageLocal(convId, messageId);
   },
-
-  // Sự kiện MessagesRead: người kia đã đọc hội thoại → mọi tin của mình chuyển "Đã xem"
-  markConversationSeen: (convId, readerId) =>
-    set((s) => {
-      if (!sameId(s.currentConvId, convId)) return {};
-      return {
-        messages: s.messages.map((m) =>
-          m.mine && m.type !== 'system'
-            ? { ...m, status: 'seen', readByUserIds: [...(m.readByUserIds ?? []), readerId] }
-            : m,
-        ),
-        messageStatus: s.messageStatus ? 'seen' : s.messageStatus,
-      };
-    }),
 
   applyMessageDelivery: (messageId, userId) =>
     set((s) => ({
