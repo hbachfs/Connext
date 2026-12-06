@@ -142,8 +142,12 @@ export default function ConversationInfoPanel({ onClose }) {
   if (!conv) return null;
 
   const isGroup = conv.isGroup;
-  const myRole = currentConvMembers.find((m) => sameId(m.id, me?.id))?.role;
+  const myMember = currentConvMembers.find((m) => sameId(m.id, me?.id));
+  const myRole = myMember?.role;
+  // Quản trị viên: đổi tên, ảnh nhóm, vai trò. Chủ nhóm (người tạo): thêm/xóa thành viên, giải tán
+  // (BE chỉ cho người tạo nhóm làm 3 việc này — mục 15, 16, 17 của thầy).
   const isAdmin = myRole === 'Admin';
+  const isOwner = Boolean(myMember?.isOwner);
 
   // Danh sách bạn chưa trong nhóm để thêm
   const friendsNotInGroup = friends.filter(
@@ -418,8 +422,8 @@ export default function ConversationInfoPanel({ onClose }) {
           <div className="conv-info-members">
             {isGroup ? (
               <>
-                {/* Nút thêm thành viên */}
-                {isAdmin && (
+                {/* Nút thêm thành viên: chỉ chủ nhóm */}
+                {isOwner && (
                   <button
                     className="add-member-btn"
                     onClick={() => setAddMemberOpen((v) => !v)}
@@ -492,17 +496,24 @@ export default function ConversationInfoPanel({ onClose }) {
                             {member.name}
                             {isMe && <span className="member-me-badge"> ({t('Bạn')})</span>}
                           </span>
-                          {memberIsAdmin && (
+                          {member.isOwner ? (
                             <span className="member-role-badge">{t('Trưởng nhóm')}</span>
+                          ) : (
+                            memberIsAdmin && (
+                              <span className="member-role-badge">{t('Quản trị viên')}</span>
+                            )
                           )}
                         </div>
-                        {/* Hành động (chỉ admin mới thấy, và không tự thực hiện với chính mình) */}
-                        {isAdmin && !isMe && (
+                        {/* Hành động: quản trị viên đổi vai trò, chủ nhóm xóa thành viên.
+                            Không thao tác với chính mình và với chủ nhóm. */}
+                        {isAdmin && !isMe && !member.isOwner && (
                           <div className="member-actions">
                             <button
                               className="icon-btn icon-btn-sm"
                               title={t(
-                                memberIsAdmin ? 'Hạ cấp xuống thành viên' : 'Thăng lên trưởng nhóm',
+                                memberIsAdmin
+                                  ? 'Hạ cấp xuống thành viên'
+                                  : 'Thăng lên quản trị viên',
                               )}
                               aria-label={t(
                                 memberIsAdmin ? 'Hạ cấp {{name}}' : 'Thăng quyền {{name}}',
@@ -522,13 +533,15 @@ export default function ConversationInfoPanel({ onClose }) {
                                 />
                               )}
                             </button>
-                            <button
-                              className="icon-btn icon-btn-sm icon-btn-danger"
-                              title={t('Xóa khỏi nhóm')}
-                              onClick={() => setConfirmKick({ member })}
-                            >
-                              <i className="bi bi-x-circle" />
-                            </button>
+                            {isOwner && (
+                              <button
+                                className="icon-btn icon-btn-sm icon-btn-danger"
+                                title={t('Xóa khỏi nhóm')}
+                                onClick={() => setConfirmKick({ member })}
+                              >
+                                <i className="bi bi-x-circle" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -541,8 +554,8 @@ export default function ConversationInfoPanel({ onClose }) {
                   <i className="bi bi-box-arrow-right" /> {t('Rời nhóm')}
                 </button>
 
-                {/* Giải tán nhóm: chỉ trưởng nhóm thấy */}
-                {isAdmin && (
+                {/* Giải tán nhóm: chỉ chủ nhóm (người tạo) thấy */}
+                {isOwner && (
                   <button
                     className="leave-group-btn disband-group-btn"
                     onClick={() => setConfirmDisband(true)}

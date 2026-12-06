@@ -674,5 +674,7 @@
   "Đã giải tán nhóm": "Group disbanded",
   "Không thể giải tán nhóm": "Could not disband the group",
   "Nhóm và toàn bộ tin nhắn, ảnh, file trong nhóm sẽ bị xóa với mọi thành viên. Không thể hoàn tác.": "The group and all its messages, photos and files will be deleted for every member. This cannot be undone.",
-  "Nhóm": "Group"
+  "Nhóm": "Group",
+  "Quản trị viên": "Admin",
+  "Thăng lên quản trị viên": "Promote to admin"
 }

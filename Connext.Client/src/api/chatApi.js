@@ -276,6 +276,7 @@ export async function getMembers(convId) {
     name: member.displayName ?? '',
     avatarUrl: member.avatarUrl,
     role: member.role,
+    isOwner: Boolean(member.isOwner), // người tạo nhóm
     online: Boolean(member.isOnline),
   }));
 }

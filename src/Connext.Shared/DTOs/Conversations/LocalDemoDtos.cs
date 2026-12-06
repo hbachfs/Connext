@@ -17,6 +17,8 @@ public class ConversationMemberDto
     public string DisplayName { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
     public string Role { get; set; } = "Member";
+    // Người tạo nhóm (chủ nhóm): chỉ người này được thêm/xóa thành viên và giải tán nhóm
+    public bool IsOwner { get; set; }
     public bool IsOnline { get; set; }
     public DateTime JoinedAt { get; set; }
 }

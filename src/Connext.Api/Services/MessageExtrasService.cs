@@ -172,7 +172,8 @@ public class MessageExtrasService : IMessageExtrasService
         await EnsureMemberAsync(userId, conversationId);
         return await _context.ConversationMembers
             .Where(member => member.ConversationId == conversationId)
-            .OrderByDescending(member => member.Role)
+            .OrderByDescending(member => member.UserId == member.Conversation.CreatedById)
+            .ThenByDescending(member => member.Role)
             .ThenBy(member => member.JoinedAt)
             .Select(member => new ConversationMemberDto
             {
@@ -180,6 +181,7 @@ public class MessageExtrasService : IMessageExtrasService
                 DisplayName = member.User.DisplayName,
                 AvatarUrl = member.User.AvatarUrl,
                 Role = member.Role == ConversationMemberRole.Admin ? "Admin" : "Member",
+                IsOwner = member.UserId == member.Conversation.CreatedById,
                 IsOnline = member.User.IsOnline &&
                     (!_context.UserPrivacySettings.Any(setting => setting.UserId == member.UserId) ||
                      _context.UserPrivacySettings.Any(setting =>
