@@ -112,18 +112,6 @@ function registerHandlers(conn) {
     chat().removeMessageById(messageId);
   });
 
-  // BE gửi tin đã sửa (cả nội dung mới và editedAt) cho mọi người trong hội thoại
-  conn.on(HUB_EVENT.messageEdited, (raw) => {
-    if (!raw?.conversationId || !raw?.id) return;
-    chat().editMessageLocal(raw.conversationId, raw.id, raw.content ?? '', raw.editedAt);
-  });
-
-  // BE gửi { conversationId, readerId, readAt } khi người khác đánh dấu đã đọc
-  conn.on(HUB_EVENT.messagesRead, (payload) => {
-    if (!payload?.conversationId) return;
-    chat().markConversationSeen(payload.conversationId, payload.readerId);
-  });
-
   conn.on(HUB_EVENT.onlineChanged, (userId, isOnline) => {
     friends().setOnline(userId, isOnline);
     chat().setMemberOnline(userId, isOnline);
@@ -162,11 +150,7 @@ function registerHandlers(conn) {
 
   conn.on(HUB_EVENT.conversationCreated, (conversation) => {
     const mapped = mapConversation(conversation);
-    if (mapped?.id == null) return;
-    // Sự kiện gửi kèm tên hội thoại 1-1 theo góc nhìn người tạo (tên của chính mình),
-    // nên với hội thoại 1-1 tải lại danh sách từ API để có đúng tên người bên kia
-    if (!mapped.isGroup) chat().loadConversations();
-    else chat().addConversationLocal(mapped);
+    if (mapped?.id != null) chat().addConversationLocal(mapped);
   });
   conn.on(HUB_EVENT.conversationMemberAdded, (conversationId, userId) => {
     chat().addConvMemberLocal(conversationId, userId);
@@ -273,8 +257,7 @@ export async function startConnection() {
       await flushConversationJoins(conn);
       return true;
     } catch (error) {
-      if (getConnection() !== conn) return false;
-      setConnection(null);
+      if (getConnection() === conn) setConnection(null);
       useUiStore
         .getState()
         .setConnectionStatus(

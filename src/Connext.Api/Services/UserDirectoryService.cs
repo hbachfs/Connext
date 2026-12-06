@@ -1,5 +1,4 @@
 using Connext.Data;
-using Connext.Data.Entities;
 using Connext.Shared;
 using Connext.Shared.DTOs.Users;
 using Microsoft.EntityFrameworkCore;
@@ -28,8 +27,7 @@ public class UserDirectoryService : IUserDirectoryService
 
         var users = _context.Users
             .AsNoTracking()
-            .Where(user => user.Id != currentUserId)
-            .Where(user => !user.PhoneNumber.StartsWith("del")); // tài khoản đã xóa
+            .Where(user => user.Id != currentUserId);
         var normalizedSearch = search?.Trim();
         if (!string.IsNullOrEmpty(normalizedSearch))
         {
@@ -53,19 +51,7 @@ public class UserDirectoryService : IUserDirectoryService
                 Id = user.Id,
                 DisplayName = user.DisplayName,
                 AvatarUrl = user.AvatarUrl,
-                IsOnline = user.IsOnline &&
-                    (!_context.UserPrivacySettings.Any(setting => setting.UserId == user.Id) ||
-                     _context.UserPrivacySettings.Any(setting =>
-                         setting.UserId == user.Id &&
-                         (setting.OnlineVisibility == "Everyone" ||
-                          setting.OnlineVisibility == "Friends" &&
-                          _context.Friendships.Any(friendship =>
-                              friendship.Status == FriendshipStatus.Accepted &&
-                              (friendship.RequesterId == currentUserId && friendship.AddresseeId == user.Id ||
-                               friendship.RequesterId == user.Id && friendship.AddresseeId == currentUserId)) &&
-                          !_context.UserBlocks.Any(block =>
-                              block.BlockerId == currentUserId && block.BlockedUserId == user.Id ||
-                              block.BlockerId == user.Id && block.BlockedUserId == currentUserId))))
+                IsOnline = user.IsOnline
             })
             .ToListAsync();
 

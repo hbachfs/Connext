@@ -164,64 +164,6 @@ public class ConversationsController : ControllerBase
             catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
         }
 
-        // ===== API bổ sung cho FE (trước đây FE còn TODO) =====
-        [HttpPut("{conversationId:guid}/avatar/upload")]
-        [Consumes("multipart/form-data")]
-        [RequestSizeLimit(GroupAvatarService.MaxFileBytes + 1024 * 1024)]
-        public async Task<IActionResult> UploadGroupAvatar(
-            Guid conversationId, IFormFile file, [FromServices] IGroupAvatarService groupAvatars,
-            CancellationToken cancellationToken)
-        {
-            try { return Ok(new { avatarUrl = await groupAvatars.UploadAsync(CurrentUserId, conversationId, file, cancellationToken) }); }
-            catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
-        }
-
-        [HttpGet("{conversationId:guid}/avatar/{fileName}")]
-        public async Task<IActionResult> GetGroupAvatar(
-            Guid conversationId, string fileName, [FromServices] IGroupAvatarService groupAvatars,
-            CancellationToken cancellationToken)
-        {
-            var info = await groupAvatars.GetDownloadInfoAsync(CurrentUserId, conversationId, fileName);
-            if (info is null)
-                return NotFound();
-            Response.ContentType = info.Value.ContentType;
-            Response.Headers.CacheControl = "private, no-store";
-            await groupAvatars.DownloadAsync(info.Value.ObjectKey, Response.Body, cancellationToken);
-            return new EmptyResult();
-        }
-
-        [HttpPut("{conversationId:guid}/messages/{messageId:guid}")]
-        public async Task<IActionResult> EditMessage(
-            Guid conversationId, Guid messageId, [FromBody] EditMessageDto request,
-            [FromServices] IMessageExtrasService extras)
-        {
-            try { return Ok(await extras.EditMessageAsync(CurrentUserId, conversationId, messageId, request.Content)); }
-            catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
-        }
-
-        [HttpDelete("{conversationId:guid}/messages/{messageId:guid}/for-me")]
-        public async Task<IActionResult> HideMessageForMe(
-            Guid conversationId, Guid messageId, [FromServices] IMessageExtrasService extras)
-        {
-            try { await extras.HideMessageAsync(CurrentUserId, conversationId, messageId); return NoContent(); }
-            catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
-        }
-
-        [HttpGet("{conversationId:guid}/messages/search")]
-        public async Task<IActionResult> SearchMessages(
-            Guid conversationId, [FromQuery] string query, [FromServices] IMessageExtrasService extras)
-        {
-            try { return Ok(await extras.SearchInConversationAsync(CurrentUserId, conversationId, query)); }
-            catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
-        }
-
-        [HttpGet("{conversationId:guid}/members")]
-        public async Task<IActionResult> GetMembers(Guid conversationId, [FromServices] IMessageExtrasService extras)
-        {
-            try { return Ok(await extras.GetMembersAsync(CurrentUserId, conversationId)); }
-            catch (InvalidOperationException exception) { return BadRequest(new { message = exception.Message }); }
-        }
-
         [HttpDelete("{conversationId:guid}/messages/{messageId:guid}")]
         public async Task<IActionResult> RecallMessage(Guid conversationId, Guid messageId)
         {

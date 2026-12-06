@@ -39,8 +39,7 @@ public class MinioFileStorage : IFileStorage
         await GetClient().GetObjectAsync(new GetObjectArgs()
             .WithBucket(_bucket)
             .WithObject(objectKey)
-            // Dùng overload async để CopyToAsync được await hết, không bị đóng stream giữa chừng (file lớn bị đứt)
-            .WithCallbackStream(async (stream, ct) => await stream.CopyToAsync(destination, ct)), cancellationToken);
+            .WithCallbackStream(stream => stream.CopyToAsync(destination, cancellationToken)), cancellationToken);
     }
 
     public Task DeleteAsync(string objectKey, CancellationToken cancellationToken) =>

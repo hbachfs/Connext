@@ -6,7 +6,6 @@ import i18n from '../i18n/index.js';
 
 export const useFriendStore = create((set) => ({
   friends: [],
-  onlineStatuses: {},
   requests: [], // lời mời đã nhận
   sentRequests: [], // lời mời đã gửi
   suggestions: [], // gợi ý kết bạn
@@ -128,24 +127,17 @@ export const useFriendStore = create((set) => ({
     })),
 
   setOnline: (userId, online) =>
-    set((s) => {
-      const onlineStatuses = {
-        ...s.onlineStatuses,
-        [String(userId).toLowerCase()]: online,
-      };
-      return {
-        onlineStatuses,
-        friends: s.friends.map((friend) =>
-          sameId(friend.userId, userId)
-            ? {
-                ...friend,
-                online,
-                status: i18n.t(online ? 'Đang hoạt động' : 'Ngoại tuyến'),
-              }
-            : friend,
-        ),
-      };
-    }),
+    set((s) => ({
+      friends: s.friends.map((friend) =>
+        sameId(friend.userId, userId)
+          ? {
+              ...friend,
+              online,
+              status: i18n.t(online ? 'Đang hoạt động' : 'Ngoại tuyến'),
+            }
+          : friend,
+      ),
+    })),
 
   addRequestLocal: (request) =>
     set((s) => ({

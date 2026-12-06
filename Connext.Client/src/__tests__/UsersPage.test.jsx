@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ function renderPage() {
 describe('UsersPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useFriendStore.setState({ friends: [], onlineStatuses: {} });
+    useFriendStore.setState({ friends: [] });
     friendApi.getFriends.mockResolvedValue([{ id: 'u2', name: 'Bao' }]);
   });
 
@@ -59,20 +59,6 @@ describe('UsersPage', () => {
       expect(userApi.getUsers).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, search: 'An' }),
     );
     expect(await screen.findByText('No matching users')).toBeInTheDocument();
-  });
-
-  it('updates the displayed presence when a live status event arrives', async () => {
-    userApi.getUsers.mockResolvedValue({
-      items: [{ id: 'u1', name: 'An', avatarUrl: '', online: false }],
-      totalCount: 1,
-    });
-    renderPage();
-
-    expect(await screen.findByText('Offline')).toBeInTheDocument();
-
-    act(() => useFriendStore.getState().setOnline('u1', true));
-
-    expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
   it('asks the backend for the next page', async () => {

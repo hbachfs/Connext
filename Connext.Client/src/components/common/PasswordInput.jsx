@@ -10,13 +10,12 @@ export default function PasswordInput({
   value,
   onChange,
   hasError = false,
-  className = '',
   ...rest
 }) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
-    <div className={`input-group ${hasError ? 'is-invalid' : ''} ${className}`.trim()}>
+    <div className={`input-group ${hasError ? 'is-invalid' : ''}`.trim()}>
       {icon && (
         <span className="input-group-text" aria-hidden="true">
           <i className={`fa-solid ${icon}`}></i>
@@ -26,7 +25,7 @@ export default function PasswordInput({
         ref={ref}
         type={visible ? 'text' : 'password'}
         id={id}
-        className={`form-control ${hasError ? 'is-invalid' : ''}`.trim()}
+        className="form-control"
         placeholder={placeholder}
         value={value}
         onChange={onChange}

@@ -15,7 +15,6 @@ const SEARCH_DELAY_MS = 300;
 export default function UsersPage() {
   const { t } = useTranslation();
   const friends = useFriendStore((s) => s.friends);
-  const onlineStatuses = useFriendStore((s) => s.onlineStatuses);
   const loadFriends = useFriendStore((s) => s.loadFriends);
 
   const [keyword, setKeyword] = useState('');
@@ -90,24 +89,16 @@ export default function UsersPage() {
     }
     return (
       <div className="friend-grid">
-        {result.items.map((u) => {
-          const userId = String(u.id).toLowerCase();
-          const online = Object.prototype.hasOwnProperty.call(onlineStatuses, userId)
-            ? onlineStatuses[userId]
-            : u.online;
-          return (
-            <div className="friend-card" key={u.id}>
-              <Avatar item={u} online={online} />
-              <div className="friend-name">{u.name}</div>
-              <div className="friend-status">
-                {online ? t('Đang hoạt động') : t('Ngoại tuyến')}
-              </div>
-              {friendIds.has(String(u.id)) && (
-                <span className="badge text-bg-primary">{t('Bạn bè')}</span>
-              )}
-            </div>
-          );
-        })}
+        {result.items.map((u) => (
+          <div className="friend-card" key={u.id}>
+            <Avatar item={u} online={u.online} />
+            <div className="friend-name">{u.name}</div>
+            <div className="friend-status">{u.online ? t('Đang hoạt động') : t('Ngoại tuyến')}</div>
+            {friendIds.has(String(u.id)) && (
+              <span className="badge text-bg-primary">{t('Bạn bè')}</span>
+            )}
+          </div>
+        ))}
       </div>
     );
   };
